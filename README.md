@@ -1,3 +1,7 @@
+# iDevice 工具箱（汉化版）
+
+免越狱 iOS 定制工具，支持 iOS 16.0-18.5。外观定制、文件管理、IPA注入、应用兼容修复。原项目 GeoSn0w/iDevice-Toolkit，本仓库为中文汉化版，巨魔/自签安装。
+
 # 📱 iDevice Toolkit
 
 A powerful iOS tweaking and customization tool for iOS 16.0 – 18.3.2, powered by CVE-2025-24203, and iOS 16.0 - 18.5 and iOS 26 for File Manager and IPA Tweak Injection.  
