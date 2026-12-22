@@ -38,7 +38,7 @@ struct FileContentView: View {
             if showCopiedPathToast {
                 VStack {
                     Spacer()
-                    Text("Path copied to clipboard")
+                    Text("路径已复制")
                         .padding()
                         .background(
                             RoundedRectangle(cornerRadius: 8)
@@ -108,9 +108,9 @@ struct FileContentView: View {
         switch fileType {
         case "图片":
             return AnyView(imageContentView)
-        case "Property List", "Binary Property List":
+        case "属性列表", "二进制属性列表":
             return AnyView(plistContentView)
-        case "Text File", "XML File", "HTML File", "Source Code", "JSON File":
+        case "文本文件", "XML 文件", "HTML 文件", "源代码", "JSON 文件":
             return AnyView(textContentView)
         default:
             return AnyView(hexContentView)
@@ -210,7 +210,7 @@ struct FileContentView: View {
             }
             .alert(isPresented: $showError) {
                 Alert(
-                    title: Text("Audio Error"),
+                    title: Text("音频错误"),
                     message: Text(errorMessage),
                     dismissButton: .default(Text("OK"))
                 )
@@ -233,7 +233,7 @@ struct FileContentView: View {
                 audioPlayer?.delegate = playerDelegate
                 audioPlayer?.prepareToPlay()
             } catch {
-                errorMessage = "Failed to load audio: \(error.localizedDescription)"
+                errorMessage = "加载音频失败： \(error.localizedDescription)"
                 showError = true
             }
         }
@@ -270,13 +270,13 @@ struct FileContentView: View {
             case "wav":
                 return "WAV"
             case "caf":
-                return "Core Audio Format"
+                return "Core Audio 格式"
             case "aiff", "aif":
                 return "AIFF"
             case "flac":
                 return "FLAC"
             default:
-                return "Audio File"
+                return "音频文件"
             }
         }
     }
@@ -289,10 +289,10 @@ struct FileContentView: View {
                     .scaledToFit()
                     .padding()
             } else {
-                errorView(message: "Failed to load image")
+                errorView(message: "图片加载失败")
             }
             
-            Text("Size: \(viewModel.formattedFileSize(size: file.size))")
+            Text("大小：\(viewModel.formattedFileSize(size: file.size))")
                 .font(.caption)
                 .foregroundColor(.gray)
                 .padding(.bottom)
@@ -350,7 +350,7 @@ struct FileContentView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else {
-                errorView(message: "Failed to generate hex dump")
+                errorView(message: "十六进制转储生成失败")
             }
         }
     }
@@ -398,12 +398,12 @@ struct FileDetails: Identifiable {
             self.size = attributes[.size] as? Int64 ?? 0
             self.creationDate = attributes[.creationDate] as? Date
             self.modificationDate = attributes[.modificationDate] as? Date
-            self.owner = attributes[.ownerAccountName] as? String ?? "Unknown"
+            self.owner = attributes[.ownerAccountName] as? String ?? "未知"
             
             if let permissions = attributes[.posixPermissions] as? NSNumber {
                 self.permissions = String(format: "%o", permissions.int16Value)
             } else {
-                self.permissions = "Unknown"
+                self.permissions = "未知"
             }
             
             if let fileType = attributes[.type] as? String {
@@ -415,8 +415,8 @@ struct FileDetails: Identifiable {
             self.size = 0
             self.creationDate = nil
             self.modificationDate = nil
-            self.owner = "Unknown"
-            self.permissions = "Unknown"
+            self.owner = "未知"
+            self.permissions = "未知"
             self.fileType = isDirectory ? "目录" : "文件"
         }
     }
@@ -502,41 +502,41 @@ class SystemFileManagerModel: ObservableObject {
                 if data.count >= 8 {
                     let signature = data.prefix(8)
                     if signature.starts(with: [98, 112, 108, 105, 115, 116]) {
-                        return "Binary Property List"
+                        return "二进制属性列表"
                     }
                 }
-                return "Property List"
+                return "属性列表"
             } catch {
-                return "Property List"
+                return "属性列表"
             }
         case "xml":
-            return "XML File"
+            return "XML 文件"
         case "html", "htm":
-            return "HTML File"
+            return "HTML 文件"
         case "txt", "log", "md":
-            return "Text File"
+            return "文本文件"
         case "png", "jpg", "jpeg", "gif", "heic":
             return "图片"
         case "pdf":
-            return "PDF Document"
+            return "PDF 文档"
         case "c", "h", "swift", "m", "cpp", "php", "js", "css":
-            return "Source Code"
+            return "源代码"
         case "zip", "rar", "tar", "gz":
             return "归档"
         case "json":
-            return "JSON File"
+            return "JSON 文件"
         case "mp3":
-            return "MP3 Audio File"
+            return "MP3 音频文件"
         case "m4a", "aac":
-            return "AAC Audio File"
+            return "AAC 音频文件"
         case "wav":
-            return "WAV Audio File"
+            return "WAV 音频文件"
         case "caf":
-            return "CAF Audio File"
+            return "CAF 音频文件"
         case "aiff", "aif":
-            return "AIFF Audio File"
+            return "AIFF 音频文件"
         case "flac":
-            return "FLAC Audio File"
+            return "FLAC 音频文件"
         case "":
             var isDirectory: ObjCBool = false
             if FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue {
@@ -548,15 +548,15 @@ class SystemFileManagerModel: ObservableObject {
                 if data.count >= 8 {
                     let signature = data.prefix(8)
                     if signature.starts(with: [98, 112, 108, 105, 115, 116]) { // "bplist" in ASCII
-                        return "Binary Property List"
+                        return "二进制属性列表"
                     }
                 }
             } catch {
             }
             
-            return "Binary File"
+            return "二进制文件"
         default:
-            return "Unknown File Type"
+            return "未知文件类型"
         }
     }
     
@@ -601,12 +601,12 @@ class SystemFileManagerModel: ObservableObject {
     }
     
     func readFileContent(path: String) -> (content: String?, error: String?) {
-        if path.isEmpty { return (nil, "Invalid file path") }
+        if path.isEmpty { return (nil, "文件路径无效") }
         
         do {
             let data = try Data(contentsOf: URL(fileURLWithPath: path))
         
-            if detectFileType(for: path) == "Binary Property List" {
+            if detectFileType(for: path) == "二进制属性列表" {
                 do {
                     let plistObj = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
                     let xmlData = try PropertyListSerialization.data(fromPropertyList: plistObj, format: .xml, options: 0)
@@ -614,10 +614,10 @@ class SystemFileManagerModel: ObservableObject {
                     if let xmlString = String(data: xmlData, encoding: .utf8) {
                         return (xmlString, nil)
                     } else {
-                        return (nil, "Failed to convert binary plist to readable format")
+                        return (nil, "二进制 plist 转换失败")
                     }
                 } catch {
-                    return (nil, "Error processing plist: \(error.localizedDescription)")
+                    return (nil, "处理 plist 出错： \(error.localizedDescription)")
                 }
             }
             
@@ -636,10 +636,10 @@ class SystemFileManagerModel: ObservableObject {
                 }
             }
             
-            return (nil, "Binary file - cannot display content")
+            return (nil, "二进制文件，无法显示内容")
             
         } catch {
-            return (nil, "Error reading file: \(error.localizedDescription)")
+            return (nil, "读取文件出错： \(error.localizedDescription)")
         }
     }
     
@@ -687,7 +687,7 @@ struct SystemFileManagerView: View {
             if showCopiedPathToast {
                 VStack {
                     Spacer()
-                    Text("Path copied to clipboard")
+                    Text("路径已复制")
                         .padding()
                         .background(
                             RoundedRectangle(cornerRadius: 8)
@@ -745,7 +745,7 @@ struct SystemFileManagerView: View {
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(ToolkitColors.accent)
                 
-                Text("System File Manager")
+                Text("系统文件管理")
                     .font(.system(size: 20, weight: .bold))
                     .foregroundColor(.white)
             }
@@ -779,7 +779,7 @@ struct SystemFileManagerView: View {
                     Image(systemName: "magnifyingglass")
                         .foregroundColor(.gray)
                     
-                    TextField("Search files...", text: $viewModel.searchText)
+                    TextField("搜索文件...", text: $viewModel.searchText)
                         .foregroundColor(.white)
                         .accentColor(ToolkitColors.accent)
                         .autocapitalization(.none)
@@ -840,7 +840,7 @@ struct SystemFileManagerView: View {
                                 Text(String(component))
                                     .foregroundColor(.white)
                             } else if index == 0 {
-                                Text("Root")
+                                Text("根目录")
                                     .foregroundColor(.white)
                             }
                         }
@@ -917,7 +917,7 @@ struct SystemFileManagerView: View {
                     .foregroundColor(.gray)
                     .padding()
                 
-                Text("This directory is empty or I don't have access to its contents. The exploit is not helping me in this. Sorry.")
+                Text("此目录为空，或无权访问其内容。抱歉，漏洞也帮不上忙。")
                     .foregroundColor(.white)
                     .font(.system(size: 16, weight: .medium))
             } else {
@@ -926,7 +926,7 @@ struct SystemFileManagerView: View {
                     .foregroundColor(.gray)
                     .padding()
                 
-                Text("No files match '\(viewModel.searchText)'")
+                Text("没有匹配「\(viewModel.searchText)」的文件")
                     .foregroundColor(.white)
                     .font(.system(size: 16, weight: .medium))
                 
@@ -1074,10 +1074,10 @@ struct SystemFileManagerView: View {
                             .padding(.top, 16)
                             
                             VStack(alignment: .leading, spacing: 16) {
-                                detailRow(title: "Path", value: file.path)
+                                detailRow(title: "路径", value: file.path)
                                 
                                 if !file.isDirectory {
-                                    detailRow(title: "Size", value: viewModel.formattedFileSize(size: file.size))
+                                    detailRow(title: "大小", value: viewModel.formattedFileSize(size: file.size))
                                 }
                                 
                                 if let created = file.creationDate {
@@ -1088,9 +1088,9 @@ struct SystemFileManagerView: View {
                                     detailRow(title: "修改时间", value: dateFormatter.string(from: modified))
                                 }
                                 
-                                detailRow(title: "Owner", value: file.owner)
-                                detailRow(title: "Permissions", value: file.permissions)
-                                detailRow(title: "Type", value: file.fileType)
+                                detailRow(title: "所有者", value: file.owner)
+                                detailRow(title: "权限", value: file.permissions)
+                                detailRow(title: "类型", value: file.fileType)
                             }
                             .padding(16)
                             .background(
@@ -1105,7 +1105,7 @@ struct SystemFileManagerView: View {
                                 }) {
                                     HStack {
                                         Image(systemName: "doc.text.magnifyingglass")
-                                        Text("Open File")
+                                        Text("打开文件")
                                     }
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 14)
@@ -1186,13 +1186,13 @@ struct SystemFileManagerView: View {
                                             .scaledToFit()
                                             .padding()
                                         
-                                        Text("Resolution: \(Int(image.size.width)) × \(Int(image.size.height))")
+                                        Text("分辨率： \(Int(image.size.width)) × \(Int(image.size.height))")
                                             .font(.caption)
                                             .foregroundColor(.gray)
                                     }
                                 }
                             } else {
-                                errorView(message: "Failed to load image")
+                                errorView(message: "图片加载失败")
                             }
                         } else if !fileContent.isEmpty {
                             ScrollView {
@@ -1202,7 +1202,7 @@ struct SystemFileManagerView: View {
                                     .padding(16)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
-                        } else if fileError?.contains("Binary file") == true {
+                        } else if fileError?.contains("二进制文件") == true {
                             ScrollView {
                                 if let hexDump = generateHexDump(for: file.path) {
                                     Text(hexDump)
@@ -1211,7 +1211,7 @@ struct SystemFileManagerView: View {
                                         .padding(16)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                 } else {
-                                    errorView(message: "Failed to generate hex dump")
+                                    errorView(message: "十六进制转储生成失败")
                                 }
                             }
                         } else if let error = fileError {
@@ -1224,7 +1224,7 @@ struct SystemFileManagerView: View {
             if showCopiedPathToast {
                 VStack {
                     Spacer()
-                    Text("Path copied to clipboard")
+                    Text("路径已复制")
                         .padding()
                         .background(
                             RoundedRectangle(cornerRadius: 8)
@@ -1307,7 +1307,7 @@ struct SystemFileManagerView: View {
             return hexDump
             
         } catch {
-            return "Error generating hex dump: \(error.localizedDescription)"
+            return "生成十六进制转储出错： \(error.localizedDescription)"
         }
     }
     
@@ -1330,11 +1330,11 @@ struct SystemFileManagerView: View {
         
         return Alert(
             title: Text(file.name),
-            message: Text("Choose an action for this file"),
-            primaryButton: .default(Text("Open")) {
+            message: Text("选择对此文件的操作"),
+            primaryButton: .default(Text("打开")) {
                 openFile(file: file)
             },
-            secondaryButton: .default(Text("View Details")) {
+            secondaryButton: .default(Text("查看详情")) {
                 showFileDetails = true
             }
         )
@@ -1390,15 +1390,15 @@ extension SystemFileManagerModel {
         let fileType = detectFileType(for: file.path)
         
         switch fileType {
-        case "Property List", "Binary Property List", "XML File", "HTML File",
-             "Text File", "Source Code", "JSON File":
+        case "属性列表", "二进制属性列表", "XML 文件", "HTML 文件",
+             "文本文件", "源代码", "JSON 文件":
             return true
         case "图片":
             return true
-        case "MP3 Audio File", "AAC Audio File", "WAV Audio File",
-             "CAF Audio File", "AIFF Audio File", "FLAC Audio File":
+        case "MP3 音频文件", "AAC 音频文件", "WAV 音频文件",
+             "CAF 音频文件", "AIFF 音频文件", "FLAC 音频文件":
             return true
-        case "PDF Document":
+        case "PDF 文档":
             return true
         default:
             return true
@@ -1417,7 +1417,7 @@ extension SystemFileManagerModel {
     }
     
     func isPlist(path: String) -> Bool {
-        return path.hasSuffix(".plist") || detectFileType(for: path) == "Binary Property List"
+        return path.hasSuffix(".plist") || detectFileType(for: path) == "二进制属性列表"
     }
     
     func generateHexDump(for path: String, maxBytes: Int = 4096) -> String? {
@@ -1459,7 +1459,7 @@ extension SystemFileManagerModel {
             return hexDump
             
         } catch {
-            return "Error generating hex dump: \(error.localizedDescription)"
+            return "生成十六进制转储出错： \(error.localizedDescription)"
         }
     }
     
@@ -1475,10 +1475,10 @@ extension SystemFileManagerModel {
                     return xmlString
                 }
             } catch {
-                return "Error processing plist: \(error.localizedDescription)"
+                return "处理 plist 出错： \(error.localizedDescription)"
             }
         } catch {
-            return "Error reading file: \(error.localizedDescription)"
+            return "读取文件出错： \(error.localizedDescription)"
         }
         
         return nil

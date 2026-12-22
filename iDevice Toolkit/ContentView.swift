@@ -49,6 +49,16 @@ enum TweakCategory: String, Codable, CaseIterable {
     case privacy = "Privacy"
     case experimental = "Experimental"
     case custom = "自定义插件"
+
+    var displayName: String {
+        switch self {
+        case .aesthetics: return "外观定制"
+        case .performance: return "性能"
+        case .privacy: return "隐私"
+        case .experimental: return "实验功能"
+        case .custom: return "自定义插件"
+        }
+    }
 }
 
 // Helper extensions
@@ -291,10 +301,10 @@ struct StepProgressView: View {
     private func getStepName(_ step: Int) -> String {
         switch step {
         case 0: return "start"
-        case 1: return "Exploit"
-        case 2: return "Tweak"
+        case 1: return "漏洞"
+        case 2: return "插件"
         case 3: return "完成"
-        default: return "Step \(step + 1)"
+        default: return "第 \(step + 1) 步"
         }
     }
     
@@ -404,7 +414,7 @@ struct TweakCategoryView: View {
                     .foregroundColor(ToolkitColors.accent)
                     .frame(width: 26)
                 
-                Text(category.rawValue)
+                Text(category.displayName)
                     .font(.system(size: 16, weight: .semibold))
                 
                 Spacer()
@@ -502,7 +512,7 @@ struct TweakRowView: View {
         .alert(isPresented: $showDeleteConfirmation) {
             Alert(
                 title: Text("删除自定义插件"),
-                message: Text("Are you sure you want to delete \"\(tweak.name)\"? This action cannot be undone."),
+                message: Text("确定删除「\(tweak.name)」？此操作不可撤销。"),
                 primaryButton: .destructive(Text("删除")) {
                     if let delete = deleteAction {
                         delete()
@@ -585,7 +595,7 @@ struct TweakRowView: View {
                 .padding(.horizontal, 12)
                 .padding(.top, 6)
             
-            Text("Target Paths:")
+            Text("目标路径：")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(ToolkitColors.accent.opacity(0.8))
                 .padding(.horizontal, 12)
@@ -613,7 +623,7 @@ struct ContentView: View {
     let device = Device.current
     @AppStorage("enabledTweaks") private var enabledTweakIds: [String] = []
     @State private var progressStep: Int = 0
-    @State private var progressText: String = "Ready when you are"
+    @State private var progressText: String = "就绪"
     @State private var showLogs: Bool = false
     @State private var hasError: Bool = false
     @State private var categoryExpanded: [TweakCategory: Bool] = Dictionary(uniqueKeysWithValues: TweakCategory.allCases.map { ($0, false) })
@@ -796,7 +806,7 @@ struct ContentView: View {
             Text("加载插件中...")
                 .foregroundColor(.white)
                 .font(.system(size: 16, weight: .medium))
-            Text("This might take a moment")
+            Text("稍等一下")
                 .foregroundColor(.gray)
                 .font(.system(size: 14))
                 .padding(.top, 4)
@@ -825,7 +835,7 @@ struct ContentView: View {
             Button(action: loadTweaks) {
                 HStack {
                     Image(systemName: "arrow.clockwise")
-                    Text("Try Again")
+                    Text("重试")
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
@@ -865,7 +875,7 @@ struct ContentView: View {
             Spacer()
             
             Button(action: {
-                iDeviceLogger("Opening terminal window")
+                iDeviceLogger("打开终端窗口")
                 withAnimation {
                     showTerminalLog.toggle()
                 }
@@ -933,7 +943,7 @@ struct ContentView: View {
                         .opacity(progressStep > 0 || !isVersionCompatible ? 1.0 : 0.0)
                 }
                 
-                Text(!isVersionCompatible ? "不兼容" : (progressStep > 0 ? "已启用" : "Ready"))
+                Text(!isVersionCompatible ? "不兼容" : (progressStep > 0 ? "已启用" : "就绪"))
                     .font(.system(size: 13, weight: .medium))
                     .foregroundColor(!isVersionCompatible ? Color.red : (progressStep > 0 ? ToolkitColors.green : .gray))
             }
@@ -1025,7 +1035,7 @@ struct ContentView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(.white)
                 
-                Text("All tweaks are applied directly to RAM and not persistent storage. If you encounter any issues or want to revert to stock settings, simply restart your device to clear all tweaks from memory.")
+                Text("所有插件都只改内存、不写持久存储。遇到问题或想恢复原样，重启设备即可清除内存中的全部插件。")
                     .font(.system(size: 14))
                     .foregroundColor(.white.opacity(0.8))
                     .fixedSize(horizontal: false, vertical: true)
@@ -1055,7 +1065,7 @@ struct ContentView: View {
                         .foregroundColor(ToolkitColors.green)
                         .frame(width: 26)
                     
-                    Text("iOS Jailbreak News")
+                    Text("iOS 越狱资讯")
                         .font(.system(size: 16, weight: .semibold))
                     
                     Spacer()
@@ -1080,7 +1090,7 @@ struct ContentView: View {
         VStack(spacing: 12) {
             ToolkitButton(
                 icon: tweaksAppliedSuccessfully ? "arrow.clockwise" : "bolt.fill",
-                text: tweaksAppliedSuccessfully ? "Respring to apply" :
+                text: tweaksAppliedSuccessfully ? "注销重启后生效" :
                     (progressStep > 0 ? "取消操作" : "应用插件"),
                 disabled: !hasEnabledTweaks && progressStep == 0 && !tweaksAppliedSuccessfully || !isVersionCompatible
             ) {
@@ -1151,7 +1161,7 @@ struct ContentView: View {
                             .fixedSize(horizontal: false, vertical: true)
                         
                         Group {
-                            Text("Made by [iDevice Central](https://idevicecentral.com)")
+                            Text("由 [iDevice Central](https://idevicecentral.com) 制作")
                                 .font(.system(size: 16))
                                 .foregroundColor(.white.opacity(0.9))
                                 .fixedSize(horizontal: false, vertical: true)
@@ -1176,12 +1186,12 @@ struct ContentView: View {
                             .padding(.vertical, 4)
                         
                         Group {
-                            Text("• All tweaks are done in by modifying the RAM, so if something goes wrong, you can reboot the device to wipe all tweaks and go back to stock.")
+                            Text("• 所有插件都通过修改内存实现，出问题重启设备即可清除插件、恢复原样。")
                                 .font(.system(size: 14))
                                 .foregroundColor(.white.opacity(0.8))
                                 .fixedSize(horizontal: false, vertical: true)
                             
-                            Text("• Exploit developed by Ian Beer of Google Project Zero")
+                            Text("• 漏洞由 Google Project Zero 的 Ian Beer 开发")
                                 .font(.system(size: 14))
                                 .foregroundColor(.white.opacity(0.8))
                                 .fixedSize(horizontal: false, vertical: true)
@@ -1193,30 +1203,30 @@ struct ContentView: View {
                             .padding(.vertical, 8)
                         
                         Group {
-                            Text("**Credits & Thanks**")
+                            Text("**致谢**")
                                 .font(.system(size: 16, weight: .bold))
                                 .foregroundColor(.white.opacity(0.9))
                                 .padding(.bottom, 4)
                             
-                            Text("• Thanks to [jailbreak.party](https://github.com/jailbreakdotparty) of dirtyZero project for the original inspiration, code and tweak paths")
+                            Text("• 感谢 dirtyZero 项目的 [jailbreak.party](https://github.com/jailbreakdotparty) 提供灵感、代码和插件路径")
                                 .font(.system(size: 14))
                                 .foregroundColor(.white.opacity(0.8))
                                 .fixedSize(horizontal: false, vertical: true)
                                 .tint(ToolkitColors.accent)
                             
-                            Text("• Thanks to [straight_tamago](https://twitter.com/straight_tamago) of mdc0 project for the original inspiration, code and tweak paths")
+                            Text("• 感谢 mdc0 项目的 [straight_tamago](https://twitter.com/straight_tamago) 提供灵感、代码和插件路径")
                                 .font(.system(size: 14))
                                 .foregroundColor(.white.opacity(0.8))
                                 .fixedSize(horizontal: false, vertical: true)
                                 .tint(ToolkitColors.accent)
                             
-                            Text("• Special thanks to Ian Beer for the CVE-2025-24203 bug ([view details](https://project-zero.issues.chromium.org/issues/391518636))")
+                            Text("• 特别感谢 Ian Beer 的 CVE-2025-24203 漏洞（[查看详情](https://project-zero.issues.chromium.org/issues/391518636)）")
                                 .font(.system(size: 14))
                                 .foregroundColor(.white.opacity(0.8))
                                 .fixedSize(horizontal: false, vertical: true)
                                 .tint(ToolkitColors.accent)
                             
-                            Text("• [Tool-box icons created by Freepik - Flaticon](https://www.flaticon.com/free-icons/tool-box)")
+                            Text("• [工具箱图标由 Freepik - Flaticon 制作](https://www.flaticon.com/free-icons/tool-box)")
                                 .font(.system(size: 14))
                                 .foregroundColor(.white.opacity(0.8))
                                 .fixedSize(horizontal: false, vertical: true)
@@ -1243,13 +1253,13 @@ struct ContentView: View {
         
         withAnimation {
             progressStep = 1
-            progressText = "Running exploit..."
+            progressText = "漏洞运行中..."
         }
         
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
             withAnimation {
                 progressStep = 2
-                progressText = "Applying \(self.enabledTweaks.count) tweaks..."
+                progressText = "正在应用 \(self.enabledTweaks.count) 个插件..."
                 
                 var applyingString = "[+] Applying the selected tweaks: "
                 let tweakNames = self.enabledTweaks.map { $0.name }.joined(separator: ", ")
@@ -1299,10 +1309,10 @@ struct ContentView: View {
         guard index < tweaks.count else {
             iDeviceLogger("\n[*] iDevice ToolKit Tweak Log")
             if stats.successCount > 0 {
-                iDeviceLogger("[✓] \(stats.successCount) tweaks successfully applied")
+                iDeviceLogger("[✓] \(stats.successCount) 个插件应用成功")
             }
             if stats.failedCount > 0 {
-                iDeviceLogger("[✗] \(stats.failedCount) tweaks failed to apply")
+                iDeviceLogger("[✗] \(stats.failedCount) 个插件应用失败")
             }
             completion()
             return
@@ -1318,11 +1328,11 @@ struct ContentView: View {
             
             if pathStats.pathsFailed == 0 {
                 stats.successCount += 1
-                iDeviceLogger("✅ TWEAK STATUS: \(tweak.name) - SUCCESSFULLY APPLIED")
+                iDeviceLogger("✅ 插件状态： \(tweak.name) - 应用成功")
                 iDeviceLogger("   • All \(pathStats.pathsSucceeded) paths successfully modified")
             } else if pathStats.pathsSucceeded > 0 {
                 stats.failedCount += 1
-                iDeviceLogger("⚠️ TWEAK STATUS: \(tweak.name) - PARTIALLY APPLIED")
+                iDeviceLogger("⚠️ 插件状态： \(tweak.name) - 部分应用")
                 iDeviceLogger("   • \(pathStats.pathsSucceeded) paths succeeded")
                 iDeviceLogger("   • \(pathStats.pathsFailed) paths failed")
                 
@@ -1335,7 +1345,7 @@ struct ContentView: View {
                 }
             } else {
                 stats.failedCount += 1
-                iDeviceLogger("❌ TWEAK STATUS: \(tweak.name) - FAILED")
+                iDeviceLogger("❌ 插件状态： \(tweak.name) - 失败")
                 iDeviceLogger("   • All \(pathStats.pathsFailed) paths failed to apply")
                 
                 if !pathStats.pathFailures.isEmpty {
@@ -1397,7 +1407,7 @@ struct ContentView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             withAnimation {
                 progressStep = 3
-                progressText = "Verifying changes..."
+                progressText = "验证改动中..."
                 
                 iDeviceLogger("\n[*] Verifying tweak application results")
                 
@@ -1410,27 +1420,27 @@ struct ContentView: View {
                         iDeviceLogger("================================================")
                         
                         if failedCount == 0 {
-                            progressText = "Tweaks applied successfully!"
-                            iDeviceLogger("✅ SUCCESS: All \(successCount) tweaks applied successfully!")
+                            progressText = "插件应用成功！"
+                            iDeviceLogger("✅ 成功：全部 \(successCount) tweaks applied successfully!")
                             tweaksAppliedSuccessfully = true
                             progressStep = 0
                         } else if successCount > 0 {
-                            progressText = "\(successCount) tweaks applied, \(failedCount) failed"
-                            iDeviceLogger("⚠️ PARTIAL SUCCESS: \(successCount) tweaks applied, \(failedCount) failed")
+                            progressText = "\(successCount) 个插件已应用，\(failedCount) 个失败"
+                            iDeviceLogger("⚠️ 部分成功： \(successCount) 个插件已应用，\(failedCount) 个失败")
                             tweaksAppliedSuccessfully = successCount > 0
                             progressStep = 0
                         } else {
-                            progressText = "Failed to apply any tweaks"
-                            iDeviceLogger("❌ FAILED: Could not apply any tweaks")
+                            progressText = "插件全部应用失败"
+                            iDeviceLogger("❌ 失败：没有插件应用成功")
                             self.hasError = true
                             tweaksAppliedSuccessfully = false
                         }
                         
                         if tweaksAppliedSuccessfully {
                             iDeviceLogger("\n[*] NEXT STEPS:")
-                            iDeviceLogger("   1. Respring your device to apply changes")
-                            iDeviceLogger("   2. Go to Settings > Display & Brightness")
-                            iDeviceLogger("   3. Tap Display Zoom and switch views to trigger respring")
+                            iDeviceLogger("   1. 注销重启设备使改动生效")
+                            iDeviceLogger("   2. 打开 设置 > 显示与亮度")
+                            iDeviceLogger("   3. 点「显示缩放」切换一次触发注销重启")
                         } else {
                             iDeviceLogger("\n[*] NEXT STEPS:")
                             iDeviceLogger("   • Try again with different tweaks or check device compatibility")
@@ -1460,7 +1470,7 @@ struct ContentView: View {
             
             VStack(spacing: 0) {
                 HStack {
-                    Text("Respring Required")
+                    Text("需要注销重启")
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundColor(.white)
                     
@@ -1483,13 +1493,13 @@ struct ContentView: View {
                 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        Text("Due to exploit limitations, you need to manually respring your device for the tweaks to take effect.")
+                        Text("受漏洞限制，需要手动注销重启设备，插件才能生效。")
                             .font(.system(size: 16))
                             .foregroundColor(.white)
                             .padding(.bottom, 4)
                             .fixedSize(horizontal: false, vertical: true)
                         
-                        Text("Instructions:")
+                        Text("操作步骤：")
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundColor(ToolkitColors.accent)
                         
@@ -1498,7 +1508,7 @@ struct ContentView: View {
                                 Text("1.")
                                     .foregroundColor(.white)
                                     .frame(width: 20, alignment: .leading)
-                                Text("Go to Settings > Display & Brightness")
+                                Text("打开 设置 > 显示与亮度")
                                     .foregroundColor(.white)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -1507,7 +1517,7 @@ struct ContentView: View {
                                 Text("2.")
                                     .foregroundColor(.white)
                                     .frame(width: 20, alignment: .leading)
-                                Text("Scroll down to Display Zoom")
+                                Text("下滑到「显示缩放」")
                                     .foregroundColor(.white)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -1516,7 +1526,7 @@ struct ContentView: View {
                                 Text("3.")
                                     .foregroundColor(.white)
                                     .frame(width: 20, alignment: .leading)
-                                Text("Switch between Default and Larger Text options")
+                                Text("在「默认」和「更大文字」之间切换一次")
                                     .foregroundColor(.white)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -1525,7 +1535,7 @@ struct ContentView: View {
                                 Text("4.")
                                     .foregroundColor(.white)
                                     .frame(width: 20, alignment: .leading)
-                                Text("This will cause a respring")
+                                Text("这会触发注销重启")
                                     .foregroundColor(.white)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -1534,7 +1544,7 @@ struct ContentView: View {
                                 Text("5.")
                                     .foregroundColor(.white)
                                     .frame(width: 20, alignment: .leading)
-                                Text("You can switch back to your preferred option afterward")
+                                Text("之后可以切回你喜欢的选项")
                                     .foregroundColor(.white)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -1576,7 +1586,7 @@ struct ContentView: View {
     private func resetProgress() {
         withAnimation {
             progressStep = 0
-            progressText = "> Ready when you are"
+            progressText = "> 就绪"
             hasError = false
             tweaksAppliedSuccessfully = false
         }
@@ -1587,7 +1597,7 @@ struct ContentView: View {
         iDeviceLogger("[*] Running exploit for path: \(path)")
         
         guard let cPath = strdup(path) else {
-            let errorMessage = "Failed to allocate memory for path"
+            let errorMessage = "路径内存分配失败"
             iDeviceLogger("[!] ERROR: \(errorMessage)")
             return errorMessage
         }
@@ -1604,25 +1614,25 @@ struct ContentView: View {
             case 2: // ENOENT
                 errorMessage = "文件不存在"
             case 13: // EACCES
-                errorMessage = "Permission denied - Cannot access the file"
+                errorMessage = "无权限，无法访问该文件"
             case 1: // EPERM
-                errorMessage = "Operation not permitted - Insufficient privileges"
+                errorMessage = "操作不允许，权限不足"
             case 21: // EISDIR
-                errorMessage = "Expected a file but found a directory"
+                errorMessage = "需要文件，但找到的是文件夹"
             case 20: // ENOTDIR
-                errorMessage = "Expected a directory but found a file"
+                errorMessage = "需要文件夹，但找到的是文件"
             case 28: // ENOSPC
-                errorMessage = "No space left on device"
+                errorMessage = "设备空间不足"
             case 9: // EBADF
-                errorMessage = "Bad file descriptor"
+                errorMessage = "文件描述符错误"
             case 22: // EINVAL
-                errorMessage = "Invalid argument for operation"
+                errorMessage = "操作参数无效"
             default:
-                errorMessage = "Exploit failed with code \(result)"
+                errorMessage = "漏洞运行失败，代码 \(result)"
             }
             
             iDeviceLogger("[!] EXPLOIT ERROR: \(errorMessage)")
-            throw NSError(domain: "ExploitError", code: Int(result), userInfo: [NSLocalizedDescriptionKey: errorMessage])
+            throw NSError(domain: "漏洞错误", code: Int(result), userInfo: [NSLocalizedDescriptionKey: errorMessage])
             
         } else {
             iDeviceLogger("[+] Exploit succeeded for path: \(path)")

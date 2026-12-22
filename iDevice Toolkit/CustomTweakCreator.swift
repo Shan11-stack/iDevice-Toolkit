@@ -89,7 +89,7 @@ var body: some View {
         .preferredColorScheme(.dark)
         .alert(isPresented: $showSuccessAlert) {
             Alert(
-                title: Text("Success"),
+                title: Text("成功"),
                 message: Text(successMessage),
                 dismissButton: .default(Text("OK")) {
                     presentationMode.wrappedValue.dismiss()
@@ -101,13 +101,13 @@ var body: some View {
         } message: {
             Text(errorMessage)
         }
-        .alert("Export Error", isPresented: $showExportErrorAlert) {
+        .alert("导出错误", isPresented: $showExportErrorAlert) {
             Button("OK", role: .cancel) { }
         } message: {
             Text(exportErrorMessage)
         }
         .alert("输入文件夹路径", isPresented: $showFolderPathInputAlert) {
-            TextField("Path", text: $folderPathInput)
+            TextField("路径", text: $folderPathInput)
                 .autocapitalization(.none)
                 .disableAutocorrection(true)
                 .foregroundColor(.black)
@@ -116,14 +116,14 @@ var body: some View {
                 folderPathInput = ""
             }
             
-            Button("Scan") {
+            Button("扫描") {
                 if !folderPathInput.isEmpty {
                     scanFilesInDirectory(folderPathInput)
                 }
                 folderPathInput = ""
             }
         } message: {
-            Text("Enter the folder path to scan for files")
+            Text("输入要扫描的文件夹路径")
         }
         .sheet(isPresented: $showIconPicker) {
             iconPickerView
@@ -152,7 +152,7 @@ var body: some View {
                     }
                 },
                 onError: { error in
-                    errorMessage = "Import error: \(error.localizedDescription)"
+                    errorMessage = "导入出错： \(error.localizedDescription)"
                     showErrorAlert = true
                 }
             )
@@ -168,11 +168,11 @@ var body: some View {
         ) { result in
             switch result {
             case .success(let url):
-                successMessage = "Successfully exported tweak to \(url.lastPathComponent)"
+                successMessage = "插件已导出到 \(url.lastPathComponent)"
                 showSuccessAlert = true
-                iDeviceLogger("[+] Successfully exported tweak to: \(url.lastPathComponent)")
+                iDeviceLogger("[+] 插件已导出到: \(url.lastPathComponent)")
             case .failure(let error):
-                exportErrorMessage = "Failed to export: \(error.localizedDescription)"
+                exportErrorMessage = "导出失败： \(error.localizedDescription)"
                 showExportErrorAlert = true
                 iDeviceLogger("[!] Error during export: \(error.localizedDescription)")
             }
@@ -223,7 +223,7 @@ private var formSection: some View {
     VStack(spacing: 20) {
         // Name field
         VStack(alignment: .leading, spacing: 8) {
-            Text("Tweak Name")
+            Text("插件名称")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundColor(.white)
             
@@ -266,7 +266,7 @@ private var formSection: some View {
                                 )
                         )
                     
-                    Text("Select Icon")
+                    Text("选择图标")
                         .font(.system(size: 16))
                         .foregroundColor(.white)
                     
@@ -291,7 +291,7 @@ private var formSection: some View {
             
             ZStack(alignment: .topLeading) {
                 if tweakDescription.isEmpty {
-                    Text("Enter tweak description. What does this do?")
+                    Text("输入插件说明：它是做什么的？")
                         .foregroundColor(.gray.opacity(0.7))
                         .padding(.top, 12)
                         .padding(.leading, 12)
@@ -317,7 +317,7 @@ private var formSection: some View {
         // Paths field
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Target Paths (comma separated)")
+                Text("目标路径（逗号分隔）")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(.white)
                 
@@ -387,7 +387,7 @@ private var actionButtons: some View {
     VStack(spacing: 16) {
         ToolkitButton(
             icon: "checkmark.circle.fill",
-            text: "Save Custom Tweak",
+            text: "保存自定义插件",
             disabled: tweakName.isEmpty || tweakPaths.isEmpty
         ) {
             saveCustomTweak()
@@ -420,7 +420,7 @@ private var iconPickerView: some View {
         
         VStack(spacing: 0) {
             HStack {
-                Text("Select Icon")
+                Text("选择图标")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(.white)
                 
@@ -492,7 +492,7 @@ private var exportTweakPicker: some View {
                     
                     Spacer()
                     
-                    Text("Select Tweak to Export")
+                    Text("选择要导出的插件")
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundColor(.white)
                     
@@ -580,7 +580,7 @@ struct FolderPathSelectorView: View {
                         
                         Spacer()
                         
-                        Text("Select Files")
+                        Text("选择文件")
                             .font(.system(size: 18, weight: .semibold))
                             .foregroundColor(.white)
                         
@@ -641,7 +641,7 @@ struct FolderPathSelectorView: View {
                         Button(action: {
                             selectAllFiles()
                         }) {
-                            Text("Select All")
+                            Text("全选")
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundColor(ToolkitColors.accent)
                         }
@@ -676,13 +676,13 @@ struct FolderPathSelectorView: View {
                         ProgressView()
                             .progressViewStyle(CircularProgressViewStyle(tint: ToolkitColors.accent))
                             .scaleEffect(1.5)
-                        Text("Scanning files...")
+                        Text("扫描文件中...")
                             .foregroundColor(.gray)
                             .padding(.top, 16)
                         Spacer()
                     } else if filesList.isEmpty {
                         Spacer()
-                        Text("No files found in this directory")
+                        Text("此目录没有文件")
                             .foregroundColor(.gray)
                             .padding()
                         Spacer()
@@ -698,7 +698,7 @@ struct FolderPathSelectorView: View {
                     }
                     
                     HStack {
-                        Text("\(selectedFiles.count) files selected")
+                        Text("已选 \(selectedFiles.count) 个文件")
                             .font(.system(size: 14))
                             .foregroundColor(.gray)
                         
@@ -748,7 +748,7 @@ struct FolderPathSelectorView: View {
     
     private var currentPathComponents: [String] {
         let components = currentPath.split(separator: "/").map(String.init)
-        return ["Root"] + components
+        return ["根目录"] + components
     }
     
     private func fileCellView(_ file: FileItem) -> some View {
@@ -900,7 +900,7 @@ private func saveCustomTweak() {
         .filter { !$0.isEmpty }
     
     guard !paths.isEmpty else {
-        errorMessage = "No valid paths provided"
+        errorMessage = "没有提供有效路径"
         showErrorAlert = true
         return
     }
@@ -916,10 +916,10 @@ private func saveCustomTweak() {
     let success = customTweakManager.addCustomTweak(newTweak)
     
     if success {
-        successMessage = "Custom tweak '\(tweakName)' created successfully!"
+        successMessage = "自定义插件「\(tweakName)」创建成功！"
         showSuccessAlert = true
     } else {
-        errorMessage = "Failed to save tweak. A tweak with this name may already exist."
+        errorMessage = "保存插件失败，可能已有同名插件。"
         showErrorAlert = true
     }
 }
@@ -927,11 +927,11 @@ private func saveCustomTweak() {
 private func importTweak(from url: URL) -> Bool {
     let success = customTweakManager.importTweak(from: url)
     if success {
-        successMessage = "Tweak imported successfully!"
+        successMessage = "插件导入成功！"
         showSuccessAlert = true
         return true
     } else {
-        errorMessage = "Failed to import tweak. The file may be corrupt or inaccessible."
+        errorMessage = "导入插件失败，文件可能损坏或无法访问。"
         showErrorAlert = true
         return false
     }
@@ -942,7 +942,7 @@ private func exportTweak(_ tweak: TweakPathForFile) {
     if let _ = exportURL {
         showDocumentExporter = true
     } else {
-        exportErrorMessage = "Failed to prepare tweak for export."
+        exportErrorMessage = "导出插件准备失败。"
         showExportErrorAlert = true
     }
 }

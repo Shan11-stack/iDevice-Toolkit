@@ -141,7 +141,7 @@ class CustomTweakManager: ObservableObject {
                 
                 return true
             } catch {
-                iDeviceLogger("[!] Error reading file: \(error.localizedDescription)")
+                iDeviceLogger("[!] 读取文件出错： \(error.localizedDescription)")
                 return false
             }
         } catch {

@@ -40,7 +40,7 @@ class UpdateService: ObservableObject {
         updateError = nil
         
         guard let url = URL(string: updateURL) else {
-            handleError("Invalid update URL")
+            handleError("更新链接无效")
             return
         }
         
@@ -54,7 +54,7 @@ class UpdateService: ObservableObject {
                     self.isCheckingForUpdates = false
                     
                     if case .failure(let error) = completion {
-                        self.handleError("Failed to check for updates: \(error.localizedDescription)")
+                        self.handleError("检查更新失败： \(error.localizedDescription)")
                     }
                 },
                 receiveValue: { [weak self] update in
@@ -127,7 +127,7 @@ struct UpdateAlertView: View {
                             .font(.system(size: 20))
                             .foregroundColor(update.criticalUpdate ? Color.red : ToolkitColors.accent)
                         
-                        Text(update.criticalUpdate ? "Critical Update Available" : "Update Available")
+                        Text(update.criticalUpdate ? "重要更新可用" : "有新版本")
                             .font(.system(size: 18, weight: .semibold))
                             .foregroundColor(.white)
                         
@@ -190,7 +190,7 @@ struct UpdateAlertView: View {
                                     }
                                 }) {
                                     HStack {
-                                        Text("What's New")
+                                        Text("更新内容")
                                             .font(.system(size: 15, weight: .semibold))
                                             .foregroundColor(.white)
                                         
@@ -218,7 +218,7 @@ struct UpdateAlertView: View {
                             }
                             
                             HStack {
-                                Text("Released on:")
+                                Text("发布日期：")
                                     .font(.system(size: 14))
                                     .foregroundColor(.gray)
                                 
@@ -250,7 +250,7 @@ struct UpdateAlertView: View {
                                         openURL(url)
                                     }
                                 }) {
-                                    Text(update.criticalUpdate ? "Update Now" : "下载")
+                                    Text(update.criticalUpdate ? "立即更新" : "下载")
                                         .font(.system(size: 16, weight: .semibold))
                                         .foregroundColor(.white)
                                         .padding(.vertical, 12)

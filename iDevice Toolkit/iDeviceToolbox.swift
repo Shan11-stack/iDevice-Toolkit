@@ -57,7 +57,7 @@ struct SplashView: View {
                         .font(.system(size: 32, weight: .heavy))
                         .foregroundColor(.white)
                     
-                    Text("by iDevice Central")
+                    Text("iDevice Central 出品")
                         .font(.system(size: 18, weight: .medium))
                         .foregroundColor(ToolkitColors.accent.opacity(0.9))
                         .padding(.top, 4)
@@ -73,7 +73,7 @@ struct SplashView: View {
                 
                 Spacer()
                 
-                Text("Unlocking iOS Customization")
+                Text("解锁 iOS 定制")
                     .font(.system(size: 16, weight: .medium))
                     .foregroundColor(ToolkitColors.accent.opacity(0.7))
                     .padding(.bottom, 30)

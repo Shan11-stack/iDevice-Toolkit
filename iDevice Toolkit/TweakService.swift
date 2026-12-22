@@ -24,7 +24,7 @@ class TweaksService {
                 print("[!] Failed to fetch tweaks from GitHub: \(error.localizedDescription)")
                 
                 guard let self = self else {
-                    return Fail(error: NSError(domain: "TweaksService", code: 1, userInfo: [NSLocalizedDescriptionKey: "Service deallocated"])).eraseToAnyPublisher()
+                    return Fail(error: NSError(domain: "TweaksService", code: 1, userInfo: [NSLocalizedDescriptionKey: "服务已释放"])).eraseToAnyPublisher()
                 }
                 
                 return self.loadDefaultTweaks()
@@ -38,7 +38,7 @@ class TweaksService {
     
     private func fetchTweaksFromGitHub() -> AnyPublisher<[TweakPathForFile], Error> {
         guard let url = URL(string: githubUrl) else {
-            return Fail(error: NSError(domain: "TweaksService", code: 2, userInfo: [NSLocalizedDescriptionKey: "Invalid GitHub URL"])).eraseToAnyPublisher()
+            return Fail(error: NSError(domain: "TweaksService", code: 2, userInfo: [NSLocalizedDescriptionKey: "GitHub 链接无效"])).eraseToAnyPublisher()
         }
         
         return URLSession.shared.dataTaskPublisher(for: url)
@@ -98,7 +98,7 @@ struct DefaultTweaks {
           "/System/Library/PrivateFrameworks/CoreMaterial.framework/dockDark.materialrecipe",
           "/System/Library/PrivateFrameworks/CoreMaterial.framework/dockLight.materialrecipe"
         ],
-        "description": "Completely remove the dock background from your home screen. Tweak by @Skadz108.",
+        "description": "完全移除主屏幕 Dock 背景。插件作者 @Skadz108。",
         "category": "Aesthetics"
       },
       {
@@ -107,7 +107,7 @@ struct DefaultTweaks {
         "paths": [
           "/System/Library/PrivateFrameworks/MaterialKit.framework/Assets.car"
         ],
-        "description": "Remove the bottom home indicator bar. Tweak by @Skadz108.",
+        "description": "移除底部小白条。插件作者 @Skadz108。",
         "category": "Aesthetics"
       },
       {
@@ -117,7 +117,7 @@ struct DefaultTweaks {
           "/System/Library/PrivateFrameworks/SpringBoardHome.framework/folderDark.materialrecipe",
           "/System/Library/PrivateFrameworks/SpringBoardHome.framework/folderLight.materialrecipe"
         ],
-        "description": "Make app folders completely transparent. Tweak by @Skadz108.",
+        "description": "让 App 文件夹完全透明。插件作者 @Skadz108。",
         "category": "Aesthetics"
       },
       {
@@ -126,7 +126,7 @@ struct DefaultTweaks {
         "paths": [
           "/System/Library/PrivateFrameworks/CoverSheet.framework/dashBoardPasscodeBackground.materialrecipe"
         ],
-        "description": "Remove the passcode entry background on the lock screen",
+        "description": "移除锁屏密码输入背景",
         "category": "Aesthetics"
       },
       {
@@ -136,12 +136,12 @@ struct DefaultTweaks {
           "/System/Library/PrivateFrameworks/ChatKit.framework/bubbleDark.materialrecipe",
           "/System/Library/PrivateFrameworks/ChatKit.framework/bubbleLight.materialrecipe"
         ],
-        "description": "Simplify the look of chat bubbles in Messages",
+        "description": "简化信息 App 的聊天气泡外观",
         "category": "Experimental"
       },
       {
         "icon": "square.stack.3d.forward.dottedline",
-        "name": "Transparent Player & Notis",
+        "name": "透明播放器与通知",
         "paths": [
           "/System/Library/PrivateFrameworks/CoreMaterial.framework/platterStrokeLight.visualstyleset",
           "/System/Library/PrivateFrameworks/CoreMaterial.framework/platterStrokeDark.visualstyleset",
@@ -150,7 +150,7 @@ struct DefaultTweaks {
           "/System/Library/PrivateFrameworks/SpringBoardHome.framework/folderDark.materialrecipe",
           "/System/Library/PrivateFrameworks/CoreMaterial.framework/platters.materialrecipe"
         ],
-        "description": "Transparent Media Player & Notifications. Tweak by @straight_tamago / mdc0",
+        "description": "透明媒体播放器与通知。插件作者 @straight_tamago / mdc0",
         "category": "Aesthetics"
       },
       {
@@ -164,7 +164,7 @@ struct DefaultTweaks {
                   "/System/Library/Audio/UISounds/Modern/camera_shutter_burst_begin.caf",
                   "/System/Library/Audio/UISounds/Modern/camera_shutter_burst_end.caf"
           ],
-        "description": "Disables camera shutter sound. Killing the Camera app may re-enable it. Tweak by @straight_tamago",
+        "description": "关闭相机快门声。杀掉相机 App 可能恢复。插件作者 @straight_tamago",
         "category": "Privacy"
       },
        {
@@ -176,7 +176,7 @@ struct DefaultTweaks {
             "/var/mobile/Library/CallServices/Greetings/default/StopDisclosure.caf",
             "/System/Library/PrivateFrameworks/ConversationKit.framework/call_recording_countdown.caf"
           ],
-        "description": "Disables the notification sound for enabled call recording on iOS 18+. Tweak by @straight_tamago",
+        "description": "关闭 iOS 18+ 通话录音开启后的提示音。插件作者 @straight_tamago",
         "category": "Privacy"
       },
     ]
