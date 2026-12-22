@@ -24,7 +24,7 @@ class UpdateService: ObservableObject {
     static let shared = UpdateService()
     
     private let updateURL = "https://raw.githubusercontent.com/GeoSn0w/iDevice-Toolkit/refs/heads/main/CoreAppService/currentVer.json"
-    public let currentVersion = "1.5.0"
+    public let currentVersion = "2.0.1"
     
     @Published var isCheckingForUpdates = false
     @Published var updateAvailable: AppUpdate? = nil
@@ -34,6 +34,7 @@ class UpdateService: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     
     func checkForUpdates() {
+        return // 汉化版关闭更新提示
         guard !isCheckingForUpdates else { return }
         
         isCheckingForUpdates = true
