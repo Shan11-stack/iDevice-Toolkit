@@ -48,7 +48,7 @@ enum TweakCategory: String, Codable, CaseIterable {
     case performance = "Performance"
     case privacy = "Privacy"
     case experimental = "Experimental"
-    case custom = "Custom Tweaks"
+    case custom = "自定义插件"
 }
 
 // Helper extensions
@@ -118,7 +118,7 @@ struct CustomTweaksCategoryButton: View {
                     .foregroundColor(ToolkitColors.green)
                     .frame(width: 26)
                 
-                Text("Create Custom Tweak")
+                Text("创建自定义插件")
                     .font(.system(size: 16, weight: .semibold))
                 
                 Spacer()
@@ -293,7 +293,7 @@ struct StepProgressView: View {
         case 0: return "start"
         case 1: return "Exploit"
         case 2: return "Tweak"
-        case 3: return "Done"
+        case 3: return "完成"
         default: return "Step \(step + 1)"
         }
     }
@@ -501,9 +501,9 @@ struct TweakRowView: View {
         }
         .alert(isPresented: $showDeleteConfirmation) {
             Alert(
-                title: Text("Delete Custom Tweak"),
+                title: Text("删除自定义插件"),
                 message: Text("Are you sure you want to delete \"\(tweak.name)\"? This action cannot be undone."),
-                primaryButton: .destructive(Text("Delete")) {
+                primaryButton: .destructive(Text("删除")) {
                     if let delete = deleteAction {
                         delete()
                     }
@@ -710,7 +710,7 @@ struct ContentView: View {
             }
             
             if !isVersionCompatible {
-                progressText = "Incompatible iOS version"
+                progressText = "系统版本不兼容"
                 hasError = true
                 print("[!] Incompatible iOS version detected: \(version)")
                 iDeviceLogger("[i] Incompatible iOS version detected")
@@ -793,7 +793,7 @@ struct ContentView: View {
             ProgressView()
                 .scaleEffect(1.5)
                 .padding()
-            Text("Loading tweaks...")
+            Text("加载插件中...")
                 .foregroundColor(.white)
                 .font(.system(size: 16, weight: .medium))
             Text("This might take a moment")
@@ -811,7 +811,7 @@ struct ContentView: View {
                 .font(.system(size: 40))
                 .foregroundColor(.yellow)
             
-            Text("Failed to load tweaks")
+            Text("加载插件失败")
                 .font(.title3)
                 .fontWeight(.bold)
                 .foregroundColor(.white)
@@ -933,7 +933,7 @@ struct ContentView: View {
                         .opacity(progressStep > 0 || !isVersionCompatible ? 1.0 : 0.0)
                 }
                 
-                Text(!isVersionCompatible ? "Incompatible" : (progressStep > 0 ? "Active" : "Ready"))
+                Text(!isVersionCompatible ? "不兼容" : (progressStep > 0 ? "已启用" : "Ready"))
                     .font(.system(size: 13, weight: .medium))
                     .foregroundColor(!isVersionCompatible ? Color.red : (progressStep > 0 ? ToolkitColors.green : .gray))
             }
@@ -959,7 +959,7 @@ struct ContentView: View {
     
     private var tweaksSection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Available Tweaks")
+            Text("可用插件")
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundColor(.white)
                 .padding(.horizontal, 6)
@@ -1021,7 +1021,7 @@ struct ContentView: View {
                 .padding(.top, 2)
             
             VStack(alignment: .leading, spacing: 8) {
-                Text("How to Revert Tweaks")
+                Text("如何还原插件")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(.white)
                 
@@ -1081,7 +1081,7 @@ struct ContentView: View {
             ToolkitButton(
                 icon: tweaksAppliedSuccessfully ? "arrow.clockwise" : "bolt.fill",
                 text: tweaksAppliedSuccessfully ? "Respring to apply" :
-                    (progressStep > 0 ? "Cancel Operation" : "Apply Tweaks"),
+                    (progressStep > 0 ? "取消操作" : "应用插件"),
                 disabled: !hasEnabledTweaks && progressStep == 0 && !tweaksAppliedSuccessfully || !isVersionCompatible
             ) {
                 if progressStep > 0 {
@@ -1119,7 +1119,7 @@ struct ContentView: View {
                 }
             VStack(spacing: 0) {
                 HStack {
-                    Text("About iDevice Toolkit")
+                    Text("关于 iDevice 工具箱")
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundColor(.white)
                     
@@ -1145,7 +1145,7 @@ struct ContentView: View {
                             .font(.system(size: 24, weight: .bold))
                             .foregroundColor(ToolkitColors.accent)
                         
-                        Text("An advanced toolset for customizing iOS devices")
+                        Text("iOS 设备定制工具")
                             .font(.system(size: 16))
                             .foregroundColor(.white.opacity(0.9))
                             .fixedSize(horizontal: false, vertical: true)
@@ -1549,7 +1549,7 @@ struct ContentView: View {
                                 tweaksAppliedSuccessfully = false
                             }
                         }) {
-                            Text("Got it!")
+                            Text("知道了")
                                 .font(.system(size: 16, weight: .semibold))
                                 .foregroundColor(.white)
                                 .padding(.vertical, 10)
@@ -1602,7 +1602,7 @@ struct ContentView: View {
             let errorMessage: String
             switch result {
             case 2: // ENOENT
-                errorMessage = "File not found - The path doesn't exist"
+                errorMessage = "文件不存在"
             case 13: // EACCES
                 errorMessage = "Permission denied - Cannot access the file"
             case 1: // EPERM

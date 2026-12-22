@@ -69,7 +69,7 @@ struct FileContentView: View {
             Button(action: {
                 presentationMode.wrappedValue.dismiss()
             }) {
-                Text("Close")
+                Text("关闭")
                     .foregroundColor(ToolkitColors.accent)
             }
             
@@ -88,7 +88,7 @@ struct FileContentView: View {
                     showCopiedPathToast = true
                 }
             }) {
-                Text("Copy Path")
+                Text("复制路径")
                     .foregroundColor(ToolkitColors.accent)
             }
         }
@@ -106,7 +106,7 @@ struct FileContentView: View {
         }
         
         switch fileType {
-        case "Image":
+        case "图片":
             return AnyView(imageContentView)
         case "Property List", "Binary Property List":
             return AnyView(plistContentView)
@@ -168,7 +168,7 @@ struct FileContentView: View {
                 if let audioPlayer = audioPlayer {
                     VStack(spacing: 6) {
                         HStack {
-                            Text("Format:")
+                            Text("格式：")
                                 .font(.caption)
                                 .foregroundColor(ToolkitColors.accent)
                             
@@ -180,7 +180,7 @@ struct FileContentView: View {
                         }
                         
                         HStack {
-                            Text("Duration:")
+                            Text("时长：")
                                 .font(.caption)
                                 .foregroundColor(ToolkitColors.accent)
                             
@@ -409,7 +409,7 @@ struct FileDetails: Identifiable {
             if let fileType = attributes[.type] as? String {
                 self.fileType = fileType
             } else {
-                self.fileType = isDirectory ? "Directory" : "File"
+                self.fileType = isDirectory ? "目录" : "文件"
             }
         } else {
             self.size = 0
@@ -417,7 +417,7 @@ struct FileDetails: Identifiable {
             self.modificationDate = nil
             self.owner = "Unknown"
             self.permissions = "Unknown"
-            self.fileType = isDirectory ? "Directory" : "File"
+            self.fileType = isDirectory ? "目录" : "文件"
         }
     }
 }
@@ -516,13 +516,13 @@ class SystemFileManagerModel: ObservableObject {
         case "txt", "log", "md":
             return "Text File"
         case "png", "jpg", "jpeg", "gif", "heic":
-            return "Image"
+            return "图片"
         case "pdf":
             return "PDF Document"
         case "c", "h", "swift", "m", "cpp", "php", "js", "css":
             return "Source Code"
         case "zip", "rar", "tar", "gz":
-            return "Archive"
+            return "归档"
         case "json":
             return "JSON File"
         case "mp3":
@@ -540,7 +540,7 @@ class SystemFileManagerModel: ObservableObject {
         case "":
             var isDirectory: ObjCBool = false
             if FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue {
-                return "Directory"
+                return "目录"
             }
 
             do {
@@ -820,7 +820,7 @@ struct SystemFileManagerView: View {
                         HStack(spacing: 4) {
                             Image(systemName: "chevron.left")
                                 .font(.system(size: 14))
-                            Text("Back")
+                            Text("返回")
                                 .font(.system(size: 14))
                         }
                         .foregroundColor(ToolkitColors.accent)
@@ -851,29 +851,29 @@ struct SystemFileManagerView: View {
                 Spacer()
                 
                 Menu {
-                    Button("Copy Path") {
+                    Button("复制路径") {
                         UIPasteboard.general.string = viewModel.currentPath
                         withAnimation {
                             showCopiedPathToast = true
                         }
                     }
                     
-                    Button("Jump to Root") {
+                    Button("跳到根目录") {
                         viewModel.navigationStack.removeAll()
                         viewModel.loadDirectory(path: "/")
                     }
                     
-                    Button("Jump to /System") {
+                    Button("跳到 /System") {
                         viewModel.navigationStack.removeAll()
                         viewModel.loadDirectory(path: "/System")
                     }
                     
-                    Button("Jump to Frameworks") {
+                    Button("跳到 Frameworks") {
                         viewModel.navigationStack.removeAll()
                         viewModel.loadDirectory(path: "/System/Library/Frameworks")
                     }
                     
-                    Button("Jump to Developer") {
+                    Button("跳到 Developer") {
                         viewModel.navigationStack.removeAll()
                         viewModel.loadDirectory(path: "/Developer")
                     }
@@ -900,7 +900,7 @@ struct SystemFileManagerView: View {
             ProgressView()
                 .scaleEffect(1.5)
                 .padding()
-            Text("Loading files...")
+            Text("加载文件中...")
                 .foregroundColor(.white)
                 .font(.system(size: 16, weight: .medium))
             Spacer()
@@ -933,7 +933,7 @@ struct SystemFileManagerView: View {
                 Button(action: {
                     viewModel.searchText = ""
                 }) {
-                    Text("Clear Search")
+                    Text("清除搜索")
                         .foregroundColor(ToolkitColors.accent)
                         .padding(.top, 8)
                 }
@@ -978,7 +978,7 @@ struct SystemFileManagerView: View {
                         .lineLimit(1)
                     
                     HStack(spacing: 8) {
-                        Text(file.isDirectory ? "Directory" : viewModel.detectFileType(for: file.path))
+                        Text(file.isDirectory ? "目录" : viewModel.detectFileType(for: file.path))
                             .font(.system(size: 12))
                             .foregroundColor(.gray)
                         
@@ -1022,13 +1022,13 @@ struct SystemFileManagerView: View {
                     Button(action: {
                         showFileDetails = false
                     }) {
-                        Text("Close")
+                        Text("关闭")
                             .foregroundColor(ToolkitColors.accent)
                     }
                     
                     Spacer()
                     
-                    Text("File Details")
+                    Text("文件详情")
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundColor(.white)
                     
@@ -1042,7 +1042,7 @@ struct SystemFileManagerView: View {
                             }
                         }
                     }) {
-                        Text("Copy Path")
+                        Text("复制路径")
                             .foregroundColor(ToolkitColors.accent)
                     }
                 }
@@ -1063,7 +1063,7 @@ struct SystemFileManagerView: View {
                                         .font(.system(size: 20, weight: .semibold))
                                         .foregroundColor(.white)
                                     
-                                    Text(file.isDirectory ? "Directory" : viewModel.detectFileType(for: file.path))
+                                    Text(file.isDirectory ? "目录" : viewModel.detectFileType(for: file.path))
                                         .font(.system(size: 14))
                                         .foregroundColor(.gray)
                                 }
@@ -1081,11 +1081,11 @@ struct SystemFileManagerView: View {
                                 }
                                 
                                 if let created = file.creationDate {
-                                    detailRow(title: "Created", value: dateFormatter.string(from: created))
+                                    detailRow(title: "创建时间", value: dateFormatter.string(from: created))
                                 }
                                 
                                 if let modified = file.modificationDate {
-                                    detailRow(title: "Modified", value: dateFormatter.string(from: modified))
+                                    detailRow(title: "修改时间", value: dateFormatter.string(from: modified))
                                 }
                                 
                                 detailRow(title: "Owner", value: file.owner)
@@ -1140,7 +1140,7 @@ struct SystemFileManagerView: View {
                     Button(action: {
                         showFileContent = false
                     }) {
-                        Text("Close")
+                        Text("关闭")
                             .foregroundColor(ToolkitColors.accent)
                     }
                     
@@ -1163,7 +1163,7 @@ struct SystemFileManagerView: View {
                             }
                         }
                     }) {
-                        Text("Copy Path")
+                        Text("复制路径")
                             .foregroundColor(ToolkitColors.accent)
                     }
                 }
@@ -1177,7 +1177,7 @@ struct SystemFileManagerView: View {
                     } else {
                         let fileType = viewModel.detectFileType(for: file.path)
                         
-                        if fileType == "Image" {
+                        if fileType == "图片" {
                             if let image = UIImage(contentsOfFile: file.path) {
                                 ScrollView {
                                     VStack {
@@ -1325,7 +1325,7 @@ struct SystemFileManagerView: View {
     
     private func createFileOptionsAlert() -> Alert {
         guard let file = selectedFile else {
-            return Alert(title: Text("Error"), message: Text("No file selected"), dismissButton: .default(Text("OK")))
+            return Alert(title: Text("错误"), message: Text("未选择文件"), dismissButton: .default(Text("OK")))
         }
         
         return Alert(
@@ -1393,7 +1393,7 @@ extension SystemFileManagerModel {
         case "Property List", "Binary Property List", "XML File", "HTML File",
              "Text File", "Source Code", "JSON File":
             return true
-        case "Image":
+        case "图片":
             return true
         case "MP3 Audio File", "AAC Audio File", "WAV Audio File",
              "CAF Audio File", "AIFF Audio File", "FLAC Audio File":

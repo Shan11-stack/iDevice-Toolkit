@@ -96,7 +96,7 @@ var body: some View {
                 }
             )
         }
-        .alert("Error", isPresented: $showErrorAlert) {
+        .alert("错误", isPresented: $showErrorAlert) {
             Button("OK", role: .cancel) { }
         } message: {
             Text(errorMessage)
@@ -106,13 +106,13 @@ var body: some View {
         } message: {
             Text(exportErrorMessage)
         }
-        .alert("Enter Folder Path", isPresented: $showFolderPathInputAlert) {
+        .alert("输入文件夹路径", isPresented: $showFolderPathInputAlert) {
             TextField("Path", text: $folderPathInput)
                 .autocapitalization(.none)
                 .disableAutocorrection(true)
                 .foregroundColor(.black)
             
-            Button("Cancel", role: .cancel) {
+            Button("取消", role: .cancel) {
                 folderPathInput = ""
             }
             
@@ -198,7 +198,7 @@ private var headerView: some View {
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundColor(ToolkitColors.accent)
             
-            Text("Create Custom Tweak")
+            Text("创建自定义插件")
                 .font(.system(size: 20, weight: .bold))
                 .foregroundColor(.white)
         }
@@ -229,7 +229,7 @@ private var formSection: some View {
             
             TextField("", text: $tweakName)
                 .placeholder(when: tweakName.isEmpty) {
-                    Text("Enter tweak name").foregroundColor(.gray.opacity(0.7))
+                    Text("输入插件名称").foregroundColor(.gray.opacity(0.7))
                 }
                 .padding(12)
                 .background(
@@ -245,7 +245,7 @@ private var formSection: some View {
         
         // Icon selector
         VStack(alignment: .leading, spacing: 8) {
-            Text("Icon")
+            Text("图标")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundColor(.white)
             
@@ -285,7 +285,7 @@ private var formSection: some View {
         
         // Description field
         VStack(alignment: .leading, spacing: 8) {
-            Text("Description")
+            Text("说明")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundColor(.white)
             
@@ -329,7 +329,7 @@ private var formSection: some View {
                     HStack(spacing: 4) {
                         Image(systemName: "folder.badge.plus")
                             .font(.system(size: 14))
-                        Text("Browse")
+                        Text("浏览")
                             .font(.system(size: 14))
                     }
                     .padding(.horizontal, 10)
@@ -395,7 +395,7 @@ private var actionButtons: some View {
         
         ToolkitButton(
             icon: "arrow.down.doc.fill",
-            text: "Import From File",
+            text: "从文件导入",
             disabled: false
         ) {
             showDocumentPicker = true
@@ -404,7 +404,7 @@ private var actionButtons: some View {
         if !customTweakManager.customTweaks.isEmpty {
             ToolkitButton(
                 icon: "square.and.arrow.up",
-                text: "Export Tweak",
+                text: "导出插件",
                 disabled: false
             ) {
                 showExportPicker = true
@@ -429,7 +429,7 @@ private var iconPickerView: some View {
                 Button(action: {
                     showIconPicker = false
                 }) {
-                    Text("Done")
+                    Text("完成")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundColor(ToolkitColors.accent)
                 }
@@ -485,7 +485,7 @@ private var exportTweakPicker: some View {
                     Button(action: {
                         showExportPicker = false
                     }) {
-                        Text("Cancel")
+                        Text("取消")
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundColor(ToolkitColors.accent)
                     }
@@ -498,7 +498,7 @@ private var exportTweakPicker: some View {
                     
                     Spacer()
                     
-                    Text("Cancel")
+                    Text("取消")
                         .foregroundColor(.clear)
                 }
                 .padding(.horizontal, 16)
@@ -573,7 +573,7 @@ struct FolderPathSelectorView: View {
                         Button(action: {
                             presentationMode.wrappedValue.dismiss()
                         }) {
-                            Text("Cancel")
+                            Text("取消")
                                 .font(.system(size: 16, weight: .semibold))
                                 .foregroundColor(ToolkitColors.accent)
                         }
@@ -589,7 +589,7 @@ struct FolderPathSelectorView: View {
                         Button(action: {
                             presentationMode.wrappedValue.dismiss()
                         }) {
-                            Text("Done")
+                            Text("完成")
                                 .font(.system(size: 16, weight: .semibold))
                                 .foregroundColor(ToolkitColors.accent)
                         }
@@ -607,7 +607,7 @@ struct FolderPathSelectorView: View {
                                 HStack(spacing: 4) {
                                     Image(systemName: "chevron.left")
                                         .font(.system(size: 14))
-                                    Text("Back")
+                                    Text("返回")
                                         .font(.system(size: 14))
                                 }
                                 .foregroundColor(ToolkitColors.accent)
@@ -657,7 +657,7 @@ struct FolderPathSelectorView: View {
                         Button(action: {
                             selectedFiles.removeAll()
                         }) {
-                            Text("Deselect All")
+                            Text("取消全选")
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundColor(ToolkitColors.accent)
                         }
@@ -709,7 +709,7 @@ struct FolderPathSelectorView: View {
                         }) {
                             HStack {
                                 Image(systemName: "plus.circle.fill")
-                                Text("Add Selected")
+                                Text("添加所选")
                             }
                             .foregroundColor(.white)
                             .padding(.horizontal, 16)
@@ -889,7 +889,7 @@ struct FolderPathSelectorView: View {
 }
 private func saveCustomTweak() {
     guard !tweakName.isEmpty, !tweakPaths.isEmpty else {
-        errorMessage = "Name and paths are required"
+        errorMessage = "名称和路径必填"
         showErrorAlert = true
         return
     }

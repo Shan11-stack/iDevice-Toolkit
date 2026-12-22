@@ -153,7 +153,7 @@ struct UpdateAlertView: View {
                         VStack(alignment: .leading, spacing: 16) {
                             HStack(spacing: 16) {
                                 VStack(alignment: .leading, spacing: 8) {
-                                    Text("Current Version")
+                                    Text("当前版本")
                                         .font(.system(size: 14))
                                         .foregroundColor(.gray)
                                     Text(updateService.currentVersion)
@@ -170,7 +170,7 @@ struct UpdateAlertView: View {
                                 Spacer()
                                 
                                 VStack(alignment: .trailing, spacing: 8) {
-                                    Text("New Version")
+                                    Text("新版本")
                                         .font(.system(size: 14))
                                         .foregroundColor(.gray)
                                     Text(update.latestVersion)
@@ -235,7 +235,7 @@ struct UpdateAlertView: View {
                                             updateService.showUpdateAlert = false
                                         }
                                     }) {
-                                        Text("Later")
+                                        Text("稍后")
                                             .font(.system(size: 16, weight: .medium))
                                             .foregroundColor(.white)
                                             .padding(.vertical, 12)
@@ -250,7 +250,7 @@ struct UpdateAlertView: View {
                                         openURL(url)
                                     }
                                 }) {
-                                    Text(update.criticalUpdate ? "Update Now" : "Download")
+                                    Text(update.criticalUpdate ? "Update Now" : "下载")
                                         .font(.system(size: 16, weight: .semibold))
                                         .foregroundColor(.white)
                                         .padding(.vertical, 12)

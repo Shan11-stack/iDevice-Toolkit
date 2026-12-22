@@ -93,7 +93,7 @@ struct DefaultTweaks {
     [
       {
         "icon": "dock.rectangle",
-        "name": "Hide the Dock",
+        "name": "隐藏 Dock",
         "paths": [
           "/System/Library/PrivateFrameworks/CoreMaterial.framework/dockDark.materialrecipe",
           "/System/Library/PrivateFrameworks/CoreMaterial.framework/dockLight.materialrecipe"
@@ -103,7 +103,7 @@ struct DefaultTweaks {
       },
       {
         "icon": "line.3.horizontal",
-        "name": "Hide the Home Bar",
+        "name": "隐藏小白条",
         "paths": [
           "/System/Library/PrivateFrameworks/MaterialKit.framework/Assets.car"
         ],
@@ -112,7 +112,7 @@ struct DefaultTweaks {
       },
       {
         "icon": "folder",
-        "name": "Hide Folder Backgrounds",
+        "name": "隐藏文件夹背景",
         "paths": [
           "/System/Library/PrivateFrameworks/SpringBoardHome.framework/folderDark.materialrecipe",
           "/System/Library/PrivateFrameworks/SpringBoardHome.framework/folderLight.materialrecipe"
@@ -122,7 +122,7 @@ struct DefaultTweaks {
       },
       {
         "icon": "lock.iphone",
-        "name": "Hide Unlock Background",
+        "name": "隐藏解锁背景",
         "paths": [
           "/System/Library/PrivateFrameworks/CoverSheet.framework/dashBoardPasscodeBackground.materialrecipe"
         ],
@@ -131,7 +131,7 @@ struct DefaultTweaks {
       },
       {
         "icon": "bubble.left",
-        "name": "Clean Message Bubbles",
+        "name": "清理消息气泡",
         "paths": [
           "/System/Library/PrivateFrameworks/ChatKit.framework/bubbleDark.materialrecipe",
           "/System/Library/PrivateFrameworks/ChatKit.framework/bubbleLight.materialrecipe"
@@ -155,7 +155,7 @@ struct DefaultTweaks {
       },
       {
         "icon": "eye.slash.fill",
-        "name": "Kill Camera Shutter Sound",
+        "name": "关闭相机快门声",
         "paths": [
            "/System/Library/Audio/UISounds/photoShutter.caf",
                   "/System/Library/Audio/UISounds/begin_record.caf",
@@ -169,7 +169,7 @@ struct DefaultTweaks {
       },
        {
         "icon": "eye.slash.fill",
-        "name": "Kill Call Recording Sound",
+        "name": "关闭通话录音提示音",
         "paths": [
            "/var/mobile/Library/CallServices/Greetings/default/StartDisclosure.caf",
             "/var/mobile/Library/CallServices/Greetings/default/StartDisclosureWithTone.m4a",
