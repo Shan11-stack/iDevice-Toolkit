@@ -180,13 +180,107 @@ struct ContentView: View {
     @EnvironmentObject var s: Store
     @State var tab = 0
     var body: some View {
-        TabView(selection: $tab) {
-            HomeView(tab: $tab).tabItem { Label("首页", systemImage: "house.fill") }.tag(0)
-            BillsView().tabItem { Label("账单", systemImage: "creditcard.fill") }.tag(1)
-            StatsView().tabItem { Label("统计", systemImage: "chart.bar.fill") }.tag(2)
-            MineView().tabItem { Label("我的", systemImage: "person.fill") }.tag(3)
+        ZStack(alignment: .bottom) {
+            Group {
+                switch tab {
+                case 1: BillsView()
+                case 2: StatsView()
+                case 3: MineView()
+                default: HomeView(tab: $tab)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            GlassTabBar(tab: $tab)
+                .padding(.horizontal, 22)
+                .padding(.bottom, 10)
         }
         .accentColor(kBlue)
+    }
+}
+
+// iOS 27 悬浮液态玻璃胶囊底栏；iOS 16 用 ultraThinMaterial 仿玻璃
+struct GlassTabBar: View {
+    @Binding var tab: Int
+    let items: [(String, String)] = [
+        ("首页", "house.fill"),
+        ("账单", "creditcard.fill"),
+        ("统计", "chart.bar.fill"),
+        ("我的", "person.fill")
+    ]
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(Array(items.enumerated()), id: \.offset) { i, item in
+                Button {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { tab = i }
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: item.1).font(.system(size: 21, weight: .semibold))
+                        Text(item.0).font(.system(size: 11, weight: .medium))
+                    }
+                    .foregroundColor(tab == i ? kBlue : Color.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 9)
+                    .background {
+                        if tab == i {
+                            Capsule().fill(Color.white.opacity(0.75))
+                                .overlay(Capsule().stroke(Color.white.opacity(0.9), lineWidth: 1))
+                                .shadow(color: Color.black.opacity(0.08), radius: 6, y: 2)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(6)
+        .modifier(GlassCapsule())
+        .shadow(color: Color.black.opacity(0.14), radius: 18, y: 6)
+    }
+}
+
+struct GlassCapsule: ViewModifier {
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular, in: Capsule())
+        } else {
+            fallback(content)
+        }
+        #else
+        fallback(content)
+        #endif
+    }
+    @ViewBuilder
+    func fallback(_ content: Content) -> some View {
+        content
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().stroke(Color.white.opacity(0.65), lineWidth: 1))
+    }
+}
+
+// 分类图标：SF Symbols 线性图标 + 浅色圆底
+func categoryIcon(_ e: Entry) -> (String, Color) {
+    if e.isIncome && (e.category == "其他" || e.category == "工资" || e.note.contains("工资")) {
+        return ("banknotes.fill", kGreen)
+    }
+    switch e.category {
+    case "餐饮": return ("fork.knife", kOrange)
+    case "交通": return ("car.fill", kBlue)
+    case "购物": return ("bag.fill", .purple)
+    case "缴费": return ("bolt.fill", .teal)
+    case "还款": return ("creditcard.fill", .gray)
+    case "工资", "收入": return ("banknotes.fill", kGreen)
+    default: return e.isIncome ? ("banknotes.fill", kGreen) : ("square.grid.2x2.fill", .gray)
+    }
+}
+func categoryIconByName(_ name: String) -> (String, Color) {
+    switch name {
+    case "餐饮": return ("fork.knife", kOrange)
+    case "交通": return ("car.fill", kBlue)
+    case "购物": return ("bag.fill", .purple)
+    case "缴费": return ("bolt.fill", .teal)
+    case "还款": return ("creditcard.fill", .gray)
+    case "工资", "收入": return ("banknotes.fill", kGreen)
+    default: return ("square.grid.2x2.fill", .gray)
     }
 }
 
@@ -208,21 +302,13 @@ func sums(_ items: [Entry], period: Int) -> Sums {
 
 struct EntryRow: View {
     let e: Entry
-    var color: Color {
-        switch e.category {
-        case "餐饮": return kOrange
-        case "交通": return kBlue
-        case "购物": return .purple
-        case "缴费": return .teal
-        case "还款": return .gray
-        default: return e.isIncome ? kGreen : .gray
-        }
-    }
     var body: some View {
+        let icon = categoryIcon(e)
         HStack(spacing: 12) {
             ZStack {
-                Circle().fill(color).frame(width: 46, height: 46)
-                Text(String(e.category.prefix(1))).foregroundColor(.white).font(.headline)
+                Circle().fill(icon.1.opacity(0.15)).frame(width: 46, height: 46)
+                Image(systemName: icon.0).font(.system(size: 20, weight: .semibold))
+                    .foregroundColor(icon.1)
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(e.isIncome ? (e.category == "其他" ? "收入" : e.category) : e.category)
@@ -277,6 +363,7 @@ struct HomeView: View {
                 ForEach(Array(s.items.prefix(10))) { EntryRow(e: $0) }
             }
             .padding(18)
+            .padding(.bottom, 96)
         }
         .background(kBG.ignoresSafeArea())
     }
@@ -307,8 +394,9 @@ struct BillsView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 12) {
                             ZStack {
-                                RoundedRectangle(cornerRadius: 10).fill(kBlue).frame(width: 52, height: 36)
-                                Text("卡").foregroundColor(.white).font(.headline)
+                                RoundedRectangle(cornerRadius: 10).fill(Color.gray.opacity(0.15)).frame(width: 52, height: 36)
+                                Image(systemName: "creditcard.fill")
+                                    .font(.system(size: 20, weight: .semibold)).foregroundColor(.gray)
                             }
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(e.note).font(.headline).lineLimit(1)
@@ -338,6 +426,7 @@ struct BillsView: View {
                 ForEach(s.items) { EntryRow(e: $0) }
             }
             .padding(18)
+            .padding(.bottom, 96)
         }
         .background(kBG.ignoresSafeArea())
         .onChange(of: pick) { item in ocr(item) }
@@ -447,6 +536,12 @@ struct StatsView: View {
                     if byCat.isEmpty { Text("暂无消费数据").foregroundColor(.secondary).font(.subheadline) }
                     ForEach(byCat, id: \.0) { c in
                         HStack(spacing: 10) {
+                            let icon = categoryIconByName(c.0)
+                            ZStack {
+                                Circle().fill(icon.1.opacity(0.15)).frame(width: 34, height: 34)
+                                Image(systemName: icon.0).font(.system(size: 15, weight: .semibold))
+                                    .foregroundColor(icon.1)
+                            }
                             Text(c.0).frame(width: 48, alignment: .leading)
                             GeometryReader { g in
                                 ZStack(alignment: .leading) {
@@ -465,6 +560,7 @@ struct StatsView: View {
                 .padding(18).background(Color.white).cornerRadius(22)
             }
             .padding(18)
+            .padding(.bottom, 96)
         }
         .background(kBG.ignoresSafeArea())
     }
@@ -569,6 +665,7 @@ struct MineView: View {
                 row("关于探索记账 · ios探索社")
             }
             .padding(18)
+            .padding(.bottom, 96)
         }
         .background(kBG.ignoresSafeArea())
     }
