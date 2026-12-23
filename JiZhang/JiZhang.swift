@@ -364,6 +364,46 @@ func categoryIcon(_ e: Entry) -> (String, Color) {
     return categoryIconByName(e.category)
 }
 
+// 还款平台徽章：品牌色圆底+首字，不用真实商标图，单色渲染防闪退
+func platformBadge(_ name: String) -> (String, Color) {
+    let map: [(String, String, Color)] = [
+        ("花呗", "花", Color(red: 0.09, green: 0.47, blue: 0.95)),
+        ("借呗", "借", Color(red: 0.09, green: 0.47, blue: 0.95)),
+        ("京东", "京", Color(red: 0.90, green: 0.10, blue: 0.16)),
+        ("美团", "美", Color(red: 0.98, green: 0.75, blue: 0.05)),
+        ("抖音", "抖", Color(red: 0.10, green: 0.10, blue: 0.12)),
+        ("微信", "微", Color(red: 0.02, green: 0.73, blue: 0.35)),
+        ("微粒贷", "微", Color(red: 0.02, green: 0.73, blue: 0.35)),
+        ("度小满", "度", Color(red: 0.85, green: 0.10, blue: 0.20)),
+        ("360", "3", Color(red: 0.20, green: 0.65, blue: 0.25)),
+        ("安逸花", "安", Color(red: 0.95, green: 0.45, blue: 0.10)),
+        ("马上", "马", Color(red: 0.90, green: 0.35, blue: 0.10)),
+        ("招联", "招", Color(red: 0.75, green: 0.10, blue: 0.15)),
+        ("平安", "平", Color(red: 0.95, green: 0.45, blue: 0.05)),
+        ("拍拍贷", "拍", Color(red: 0.10, green: 0.45, blue: 0.85)),
+        ("宜人贷", "宜", Color(red: 0.10, green: 0.60, blue: 0.55)),
+        ("好分期", "好", Color(red: 0.55, green: 0.30, blue: 0.85)),
+        ("任性付", "任", Color(red: 0.05, green: 0.55, blue: 0.80)),
+        ("携程", "携", Color(red: 0.05, green: 0.45, blue: 0.85)),
+        ("招商", "招", Color(red: 0.75, green: 0.10, blue: 0.15)),
+        ("工商", "工", Color(red: 0.80, green: 0.10, blue: 0.15)),
+        ("建设", "建", Color(red: 0.05, green: 0.30, blue: 0.65)),
+        ("农业", "农", Color(red: 0.05, green: 0.55, blue: 0.40)),
+        ("中国银行", "中", Color(red: 0.75, green: 0.10, blue: 0.15)),
+        ("交通", "交", Color(red: 0.05, green: 0.35, blue: 0.70)),
+        ("浦发", "浦", Color(red: 0.10, green: 0.35, blue: 0.75)),
+        ("兴业", "兴", Color(red: 0.10, green: 0.40, blue: 0.75)),
+        ("民生", "民", Color(red: 0.05, green: 0.55, blue: 0.50)),
+        ("光大", "光", Color(red: 0.45, green: 0.25, blue: 0.70)),
+        ("中信", "信", Color(red: 0.80, green: 0.10, blue: 0.20)),
+        ("华夏", "华", Color(red: 0.85, green: 0.15, blue: 0.15)),
+        ("广发", "广", Color(red: 0.85, green: 0.20, blue: 0.15)),
+        ("邮储", "邮", Color(red: 0.05, green: 0.55, blue: 0.35))
+    ]
+    if let m = map.first(where: { name.contains($0.0) }) { return (m.1, m.2) }
+    return (String(name.prefix(1)), .gray)
+}
+
 // 期间汇总
 struct Sums {
     let expense: Double, income: Double
@@ -476,9 +516,9 @@ struct BillsView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 12) {
                             ZStack {
-                                RoundedRectangle(cornerRadius: 10).fill(Color.gray.opacity(0.15)).frame(width: 52, height: 36)
-                                Image(systemName: "creditcard.fill")
-                                    .font(.system(size: 20, weight: .semibold)).foregroundColor(.gray)
+                                let badge = platformBadge(e.note)
+                                Circle().fill(badge.1).frame(width: 46, height: 46)
+                                Text(badge.0).font(.system(size: 20, weight: .bold)).foregroundColor(.white)
                             }
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(e.note).font(.headline).lineLimit(1)
