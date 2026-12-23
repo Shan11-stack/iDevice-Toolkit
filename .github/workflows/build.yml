@@ -1,0 +1,16 @@
+name: build-jizhang
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen ldid || brew install xcodegen
+      - run: |
+          xcodegen generate
+          xcodebuild -project JiZhang.xcodeproj -scheme JiZhang -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          APP=$(find build/Build/Products/Release-iphoneos -name "*.app" | head -1)
+          ldid -SEntitlements.plist "$APP/JiZhang" || codesign -f -s - --entitlements Entitlements.plist "$APP" || true
+          mkdir -p Payload && cp -R "$APP" Payload/ && zip -r JiZhang.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: {name: ipa, path: JiZhang.ipa}

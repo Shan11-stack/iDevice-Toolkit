@@ -1,0 +1,28 @@
+name: JiZhang
+options:
+  bundleIdPrefix: com.ios
+targets:
+  JiZhang:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [JiZhang]
+    info:
+      path: JiZhang/Info.plist
+      properties:
+        CFBundleDisplayName: "自动记账"
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        UILaunchStoryboardName: ""
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        CFBundleURLTypes:
+          - CFBundleURLName: com.ios.jizhang
+            CFBundleURLSchemes: [jizhang]
+        NSPhotoLibraryUsageDescription: "选择支付截图进行离线识别记账"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ios.jizhang
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: NO
