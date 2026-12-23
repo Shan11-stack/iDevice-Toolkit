@@ -220,6 +220,8 @@ struct ContentView: View {
 // iOS 27 悬浮液态玻璃胶囊底栏；iOS 16 用 ultraThinMaterial 仿玻璃
 struct GlassTabBar: View {
     @Binding var tab: Int
+    @State var dragX: CGFloat = 0
+    @State var dragging = false
     let items: [(String, String)] = [
         ("首页", "house.fill"),
         ("账单", "creditcard.fill"),
@@ -227,27 +229,57 @@ struct GlassTabBar: View {
         ("我的", "person.fill")
     ]
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(Array(items.enumerated()), id: \.offset) { i, item in
-                Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { tab = i }
-                } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: safeSymbol(item.1)).font(.system(size: 21, weight: .semibold))
-                        Text(item.0).font(.system(size: 11, weight: .medium))
+        GeometryReader { g in
+            let itemW = g.size.width / CGFloat(items.count)
+            // 水滴玻璃泡：跟随手指流动，拉伸+回弹
+            let bubbleX = min(max(CGFloat(tab) * itemW + dragX, 0), g.size.width - itemW)
+            let stretch = 1 + min(abs(dragX) / itemW, 1) * 0.45
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.white.opacity(0.78))
+                    .overlay(Capsule().stroke(Color.white.opacity(0.95), lineWidth: 1))
+                    .shadow(color: Color.black.opacity(0.10), radius: 8, y: 3)
+                    .frame(width: itemW - 8, height: 58)
+                    .scaleEffect(x: stretch, y: dragging ? 0.92 : 1, anchor: .center)
+                    .offset(x: bubbleX + 4)
+                HStack(spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.offset) { i, item in
+                        Button {
+                            withAnimation(.spring(response: 0.38, dampingFraction: 0.62)) { tab = i }
+                        } label: {
+                            VStack(spacing: 3) {
+                                Image(systemName: safeSymbol(item.1))
+                                    .font(.system(size: 21, weight: .semibold))
+                                    .scaleEffect(tab == i ? 1.12 : 1)
+                                Text(item.0).font(.system(size: 11, weight: .medium))
+                            }
+                            .foregroundColor(tab == i ? kBlue : Color.secondary)
+                            .frame(width: itemW, height: 62)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PlainButtonStyle())
                     }
-                    .foregroundColor(tab == i ? kBlue : Color.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 9)
-                    .background(
-                        Capsule().fill(Color.white.opacity(tab == i ? 0.75 : 0))
-                            .overlay(Capsule().stroke(Color.white.opacity(tab == i ? 0.9 : 0), lineWidth: 1))
-                            .shadow(color: Color.black.opacity(tab == i ? 0.08 : 0), radius: 6, y: 2)
-                    )
                 }
-                .buttonStyle(PlainButtonStyle())
             }
+            .frame(height: 66)
+            .gesture(
+                DragGesture(minimumDistance: 6)
+                    .onChanged { v in
+                        dragging = true
+                        let idx = Int(min(max(v.location.x / itemW, 0), CGFloat(items.count - 1)))
+                        // 泡跟手指走，选中项实时切换
+                        dragX = v.location.x - (CGFloat(idx) * itemW + itemW / 2)
+                        if idx != tab {
+                            withAnimation(.spring(response: 0.38, dampingFraction: 0.62)) { tab = idx }
+                        }
+                    }
+                    .onEnded { _ in
+                        dragging = false
+                        withAnimation(.spring(response: 0.42, dampingFraction: 0.58)) { dragX = 0 }
+                    }
+            )
         }
+        .frame(height: 66)
         .padding(6)
         .modifier(GlassCapsule())
         .shadow(color: Color.black.opacity(0.14), radius: 18, y: 6)
