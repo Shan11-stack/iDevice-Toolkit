@@ -5,7 +5,7 @@ targets:
   JiZhang:
     type: application
     platform: iOS
-    deploymentTarget: "16.0"
+    deploymentTarget: "14.0"
     sources: [JiZhang]
     info:
       path: JiZhang/Info.plist

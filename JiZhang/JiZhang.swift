@@ -1,6 +1,5 @@
 import SwiftUI
 import Vision
-import PhotosUI
 import UIKit
 import UserNotifications
 
@@ -191,6 +190,10 @@ let kBG = Color(red: 0.965, green: 0.973, blue: 0.988)
 
 func money(_ v: Double) -> String { "¥" + String(format: "%.2f", v) }
 func money0(_ v: Double) -> String { "¥" + String(format: "%.0f", v) }
+// 老系统缺失的 SF Symbol 自动换通用符号，避免空白图标
+func safeSymbol(_ name: String) -> String {
+    UIImage(systemName: name) != nil ? name : "square.grid.2x2.fill"
+}
 
 struct ContentView: View {
     @EnvironmentObject var s: Store
@@ -230,21 +233,19 @@ struct GlassTabBar: View {
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { tab = i }
                 } label: {
                     VStack(spacing: 3) {
-                        Image(systemName: item.1).font(.system(size: 21, weight: .semibold))
+                        Image(systemName: safeSymbol(item.1)).font(.system(size: 21, weight: .semibold))
                         Text(item.0).font(.system(size: 11, weight: .medium))
                     }
                     .foregroundColor(tab == i ? kBlue : Color.secondary)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 9)
-                    .background {
-                        if tab == i {
-                            Capsule().fill(Color.white.opacity(0.75))
-                                .overlay(Capsule().stroke(Color.white.opacity(0.9), lineWidth: 1))
-                                .shadow(color: Color.black.opacity(0.08), radius: 6, y: 2)
-                        }
-                    }
+                    .background(
+                        Capsule().fill(Color.white.opacity(tab == i ? 0.75 : 0))
+                            .overlay(Capsule().stroke(Color.white.opacity(tab == i ? 0.9 : 0), lineWidth: 1))
+                            .shadow(color: Color.black.opacity(tab == i ? 0.08 : 0), radius: 6, y: 2)
+                    )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PlainButtonStyle())
             }
         }
         .padding(6)
@@ -267,9 +268,17 @@ struct GlassCapsule: ViewModifier {
     }
     @ViewBuilder
     func fallback(_ content: Content) -> some View {
-        content
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().stroke(Color.white.opacity(0.65), lineWidth: 1))
+        if #available(iOS 15.0, *) {
+            content
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.65), lineWidth: 1))
+        } else {
+            // iOS 14 仿玻璃：半透明白 + 高光描边 + 阴影
+            content
+                .background(Capsule().fill(Color.white.opacity(0.82)))
+                .overlay(Capsule().stroke(Color.white.opacity(0.9), lineWidth: 1))
+                .shadow(color: Color.black.opacity(0.10), radius: 10, y: 4)
+        }
     }
 }
 
@@ -280,10 +289,10 @@ func categoryIconByName(_ name: String) -> (String, Color) {
     case "交通": return ("car.fill", kBlue)
     case "购物": return ("bag.fill", .purple)
     case "住房": return ("house.fill", Color(red: 0.62, green: 0.42, blue: 0.25))
-    case "通讯": return ("antenna.radiowaves.left.and.right", .teal)
+    case "通讯": return ("antenna.radiowaves.left.and.right", Color(red: 0.0, green: 0.65, blue: 0.65))
     case "医疗": return ("cross.case.fill", .red)
-    case "教育": return ("graduationcap.fill", .indigo)
-    case "娱乐": return ("gamecontroller.fill", .pink)
+    case "教育": return ("graduationcap.fill", Color(red: 0.35, green: 0.34, blue: 0.84))
+    case "娱乐": return ("gamecontroller.fill", Color(red: 1.0, green: 0.2, blue: 0.6))
     case "服饰": return ("tshirt.fill", Color(red: 0.85, green: 0.45, blue: 0.65))
     case "美容": return ("sparkles", Color(red: 0.95, green: 0.45, blue: 0.75))
     case "旅行": return ("airplane", Color(red: 0.0, green: 0.65, blue: 0.75))
@@ -293,7 +302,7 @@ func categoryIconByName(_ name: String) -> (String, Color) {
     case "理财": return ("chart.line.uptrend.xyaxis", Color(red: 0.1, green: 0.6, blue: 0.35))
     case "工资", "收入": return ("banknotes.fill", kGreen)
     case "还款": return ("creditcard.fill", .gray)
-    case "缴费": return ("bolt.fill", .teal) // 旧数据兼容
+    case "缴费": return ("bolt.fill", Color(red: 0.0, green: 0.65, blue: 0.65)) // 旧数据兼容
     default: return ("square.grid.2x2.fill", .gray) // 其他
     }
 }
@@ -327,7 +336,7 @@ struct EntryRow: View {
         HStack(spacing: 12) {
             ZStack {
                 Circle().fill(icon.1.opacity(0.15)).frame(width: 46, height: 46)
-                Image(systemName: icon.0).font(.system(size: 20, weight: .semibold))
+                Image(systemName: safeSymbol(icon.0)).font(.system(size: 20, weight: .semibold))
                     .foregroundColor(icon.1)
             }
             VStack(alignment: .leading, spacing: 3) {
@@ -392,7 +401,7 @@ struct HomeView: View {
 // MARK: - 账单 / 还款
 struct BillsView: View {
     @EnvironmentObject var s: Store
-    @State var pick: PhotosPickerItem?
+    @State var showPicker = false
     func daysLeft(_ day: Int) -> Int {
         let cal = Calendar.current
         let today = cal.component(.day, from: Date())
@@ -435,10 +444,8 @@ struct BillsView: View {
                     Text("轻敲背面添加还款日").font(.title3.bold())
                     Text("打开银行账单页，轻敲背面两下，同一快捷指令自动认出每月哪天还款。还款不计入消费统计，提前一天提醒。")
                         .foregroundColor(.secondary).font(.subheadline)
-                    PhotosPicker(selection: $pick, matching: .images) {
-                        Text("备用：手动选截屏").font(.footnote)
-                            .foregroundColor(.secondary)
-                    }
+                    Button("备用：手动选截屏") { showPicker = true }
+                        .font(.footnote).foregroundColor(.secondary)
                 }
                 .padding(18).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.white).cornerRadius(22)
@@ -449,18 +456,26 @@ struct BillsView: View {
             .padding(.bottom, 96)
         }
         .background(kBG.ignoresSafeArea())
-        .onChange(of: pick) { item in ocr(item) }
+        .sheet(isPresented: $showPicker) {
+            ImagePicker { img in ocr(img) }
+        }
     }
-    func ocr(_ item: PhotosPickerItem?) {
-        Task {
-            guard let item, let d = try? await item.loadTransferable(type: Data.self),
-                  let img = UIImage(data: d), let cg = img.cgImage else { return }
+    func ocr(_ img: UIImage) {
+        guard let cg = img.cgImage else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
             let req = VNRecognizeTextRequest { req, _ in
                 let text = (req.results as? [VNRecognizedTextObservation] ?? [])
                     .compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
                 DispatchQueue.main.async { s.addText(text, source: "截屏OCR") }
             }
-            req.recognitionLanguages = ["zh-Hans", "en-US"]
+            // 中文 OCR 是 iOS 16 才有；老系统只设它支持的语言，避免整单失败
+            if #available(iOS 15.0, *) {
+                let supported = (try? req.supportedRecognitionLanguages()) ?? []
+                let want = ["zh-Hans", "en-US"].filter { supported.contains($0) }
+                if !want.isEmpty { req.recognitionLanguages = want }
+            } else {
+                req.recognitionLanguages = ["en-US"] // iOS 14 无中文 OCR，备用入口以数字识别为主
+            }
             req.recognitionLevel = .accurate
             try? VNImageRequestHandler(cgImage: cg).perform([req])
         }
@@ -559,7 +574,7 @@ struct StatsView: View {
                             let icon = categoryIconByName(c.0)
                             ZStack {
                                 Circle().fill(icon.1.opacity(0.15)).frame(width: 34, height: 34)
-                                Image(systemName: icon.0).font(.system(size: 15, weight: .semibold))
+                                Image(systemName: safeSymbol(icon.0)).font(.system(size: 15, weight: .semibold))
                                     .foregroundColor(icon.1)
                             }
                             Text(c.0).frame(width: 48, alignment: .leading)
@@ -672,10 +687,10 @@ struct MineView: View {
                                             date: Date(), hash: UUID().uuidString, isIncome: income))
                                 amt = ""; note = ""
                             }
-                        }.buttonStyle(.borderedProminent)
+                        }.foregroundColor(kBlue)
                     }
                     Button("扫描支付通知（巨魔）") { s.scanNotifications() }
-                        .buttonStyle(.bordered)
+                        .foregroundColor(kBlue)
                     if !s.msg.isEmpty { Text(s.msg).font(.footnote).foregroundColor(.secondary) }
                 }
                 .padding(18).frame(maxWidth: .infinity, alignment: .leading)
@@ -706,5 +721,31 @@ struct MineView: View {
             Text("›").foregroundColor(.secondary)
         }
         .padding(18).background(Color.white).cornerRadius(18)
+    }
+}
+
+// iOS 14 备用选图（替代 iOS 16 的 PhotosPicker）
+struct ImagePicker: UIViewControllerRepresentable {
+    var onPick: (UIImage) -> Void
+    @Environment(\.presentationMode) var presentationMode
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let p = UIImagePickerController()
+        p.sourceType = .photoLibrary
+        p.delegate = context.coordinator
+        return p
+    }
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let parent: ImagePicker
+        init(_ parent: ImagePicker) { self.parent = parent }
+        func imagePickerController(_ picker: UIImagePickerController,
+                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let img = info[.originalImage] as? UIImage { parent.onPick(img) }
+            parent.presentationMode.wrappedValue.dismiss()
+        }
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            parent.presentationMode.wrappedValue.dismiss()
+        }
     }
 }
