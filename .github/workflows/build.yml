@@ -2,19 +2,21 @@ name: build-jizhang
 on: [push, workflow_dispatch]
 jobs:
   build:
-    strategy: {fail-fast: false, matrix: {os: [macos-15-intel, macos-14, macos-15, macos-26, macos-15-intel]}}
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen ldid || brew install xcodegen
       - run: |
+          set -o pipefail
           xcodegen generate 2>&1 | tee build.log
-          xcodebuild -project JiZhang.xcodeproj -scheme JiZhang -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee -a build.log; test ${PIPESTATUS[0]} -eq 0
+          xcodebuild -project JiZhang.xcodeproj -scheme JiZhang -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee -a build.log
           APP=$(find build/Build/Products/Release-iphoneos -name "*.app" | head -1)
+          echo "APP=$APP" | tee -a build.log
           ldid -SEntitlements.plist "$APP/JiZhang" || codesign -f -s - --entitlements Entitlements.plist "$APP" || true
           mkdir -p Payload && cp -R "$APP" Payload/ && zip -r JiZhang.ipa Payload
+          ls -lh JiZhang.ipa | tee -a build.log
       - uses: actions/upload-artifact@v4
-        with: {name: ipa-${{ matrix.os }}, path: JiZhang.ipa}
+        with: {name: ipa, path: JiZhang.ipa}
       - if: always()
         uses: actions/upload-artifact@v4
-        with: {name: build-log-${{ matrix.os }}, path: build.log}
+        with: {name: build-log, path: build.log}

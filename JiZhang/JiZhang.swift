@@ -1,102 +1,594 @@
-
 import SwiftUI
 import Vision
 import PhotosUI
 import UIKit
 import UserNotifications
 
+// MARK: - Model
 struct Entry: Codable, Identifiable {
- var id=UUID(); var amount:Double; var note:String; var source:String; var category:String; var date:Date; var hash:String
- var isIncome:Bool=false; var repayDay:Int?=nil
- var isRepay:Bool{ category=="还款" }
+    var id = UUID()
+    var amount: Double
+    var note: String
+    var source: String
+    var category: String
+    var date: Date
+    var hash: String
+    var isIncome: Bool = false
+    var repayDay: Int? = nil
+    var isRepay: Bool { category == "还款" }
 }
+
+func stableHash(_ s: String) -> String {
+    var h: UInt64 = 5381
+    for b in s.utf8 { h = (h &* 33) &+ UInt64(b) }
+    return String(h)
+}
+
+// MARK: - Parser（快捷指令提取的截屏文本 / OCR 文本共用）
 struct Parser {
- static func parse(_ text:String, source:String)->Entry? {
-  let t=text.replacingOccurrences(of:",",with:"")
-  var repayDay:Int?
-  if let r=try? NSRegularExpression(pattern:"(?:还款日|每月)[^0-9]{0,6}([0-9]{1,2})\\s*[日号]"),let m=r.firstMatch(in:t,range:NSRange(t.startIndex...,in:t)),m.numberOfRanges>1,let rr=Range(m.range(at:1),in:t){repayDay=Int(t[rr])}
-  let isRepay=t.contains("还款")||t.contains("账单日")||repayDay != nil
-  let patterns=["(?:¥|￥|CNY|人民币)\\s*([0-9]+(?:\\.[0-9]{1,2})?)","(?:支付|付款|消费|支出|扣款|金额|应还|还款)[^0-9]{0,12}([0-9]+(?:\\.[0-9]{1,2})?)\\s*元?","([0-9]+\\.[0-9]{2})\\s*元"]
-  var amt:Double?
-  for p in patterns { if let r=try? NSRegularExpression(pattern:p), let m=r.firstMatch(in:t,range:NSRange(t.startIndex...,in:t)), m.numberOfRanges>1, let rr=Range(m.range(at:1),in:t) { amt=Double(t[rr]); break } }
-  if amt==nil && isRepay { amt=0 }
-  guard let a=amt,a>=0,a<1000000 else{return nil}
-  let src=t.contains("微信") ? "微信支付" : t.contains("支付宝") ? "支付宝" : (t.contains("信用卡")||t.contains("银行")) ? "信用卡/银行" : source
-  let income=t.contains("收款")||t.contains("到账")||t.contains("收入")||t.contains("工资")
-  let cat=isRepay ? "还款" : (["餐饮":["餐","饭","外卖","咖啡","奶茶"],"交通":["打车","地铁","公交","加油","停车"],"购物":["淘宝","京东","拼多多","超市","商场"],"缴费":["电费","水费","话费","燃气"]].first{ $0.value.contains{ t.contains($0)} }?.key ?? "其他")
-  let line=t.split(separator:"\n").map(String.init).first{ $0.count>1 && $0.count<40 } ?? src
-  return Entry(amount:a,note:line,source:src,category:cat,date:Date(),hash:String(abs((t+String(a)).hashValue)),isIncome:income,repayDay:repayDay)
- }
+    static func parse(_ text: String, source: String) -> Entry? {
+        let t = text.replacingOccurrences(of: ",", with: "")
+        var repayDay: Int?
+        if let r = try? NSRegularExpression(pattern: "(?:还款日|每月)[^0-9]{0,6}([0-9]{1,2})\\s*[日号]"),
+           let m = r.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), m.numberOfRanges > 1,
+           let rr = Range(m.range(at: 1), in: t) { repayDay = Int(t[rr]) }
+        let isRepay = t.contains("还款") || t.contains("账单日") || repayDay != nil
+        let patterns = [
+            "(?:¥|￥|CNY|人民币)\\s*([0-9]+(?:\\.[0-9]{1,2})?)",
+            "(?:支付|付款|消费|支出|扣款|金额|应还|还款|收款|到账)[^0-9]{0,12}([0-9]+(?:\\.[0-9]{1,2})?)\\s*元?",
+            "([0-9]+\\.[0-9]{2})\\s*元"
+        ]
+        var amt: Double?
+        for p in patterns {
+            if let r = try? NSRegularExpression(pattern: p),
+               let m = r.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), m.numberOfRanges > 1,
+               let rr = Range(m.range(at: 1), in: t) { amt = Double(t[rr]); break }
+        }
+        if amt == nil && isRepay { amt = 0 } // 还款金额不重要，只记还款日
+        guard let a = amt, a >= 0, a < 1000000 else { return nil }
+        let src = t.contains("微信") ? "微信支付"
+            : t.contains("支付宝") ? "支付宝"
+            : (t.contains("信用卡") || t.contains("银行")) ? "信用卡/银行" : source
+        let income = !isRepay && (t.contains("收款") || t.contains("到账") || t.contains("收入") || t.contains("工资"))
+        let catMap: [(String, [String])] = [
+            ("餐饮", ["餐", "饭", "外卖", "咖啡", "奶茶"]),
+            ("交通", ["打车", "地铁", "公交", "加油", "停车"]),
+            ("购物", ["淘宝", "京东", "拼多多", "超市", "商场"]),
+            ("缴费", ["电费", "水费", "话费", "燃气"])
+        ]
+        let cat = isRepay ? "还款" : (catMap.first { $0.1.contains { t.contains($0) } }?.0 ?? "其他")
+        let line = t.split(separator: "\n").map(String.init)
+            .first { $0.count > 1 && $0.count < 40 && Double($0) == nil } ?? src
+        return Entry(amount: a, note: line, source: src, category: cat, date: Date(),
+                     hash: stableHash(t + String(a)), isIncome: income, repayDay: repayDay)
+    }
 }
-final class Store:ObservableObject{
- @Published var items:[Entry]=[]; @Published var msg=""
- let file=FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("entries.json")
- init(){ if let d=try? Data(contentsOf:file),let v=try? JSONDecoder().decode([Entry].self,from:d){items=v} }
- func save(){ if let d=try? JSONEncoder().encode(items){try? d.write(to:file)} }
- func add(_ e:Entry){ if items.contains(where:{$0.hash==e.hash}){msg="已记过，跳过重复";return}; items.insert(e,at:0);save();msg=e.isRepay ? "已记还款日\(e.repayDay.map{String($0)} ?? "?")号（不计消费）" : "已记 ¥\(String(format:"%.2f",e.amount))"; if let d=e.repayDay{scheduleRepay(day:d,note:e.note)} }
- func scheduleRepay(day:Int,note:String){
-  let c=UNUserNotificationCenter.current(); c.requestAuthorization(options:[.alert,.sound]){_,_ in}
-  var dc=DateComponents(); dc.day=max(1,day-1); dc.hour=9
-  let content=UNMutableNotificationContent(); content.title="明天还款日"; content.body="\(note) 明天\(day)号还款，记得处理"; content.sound=.default
-  c.add(UNNotificationRequest(identifier:"repay-\(day)-\(note)",content:content,trigger:UNCalendarNotificationTrigger(dateMatching:dc,repeats:true)))
- }
- func scanNotifications(){
-  let roots=["/var/mobile/Library/BulletinBoard","/var/mobile/Library/UserNotifications","/private/var/mobile/Library/BulletinBoard"]
-  var found=0
-  for root in roots{ guard let en=FileManager.default.enumerator(atPath:root) else{continue}
-   for case let f as String in en{ let path=root+"/"+f
-    guard let d=try? Data(contentsOf:URL(fileURLWithPath:path)),d.count<20_000_000 else{continue}
-    let s=String(decoding:d,as:UTF8.self)
-    if (s.contains("微信")||s.contains("支付宝")||s.contains("信用卡")||s.contains("消费")),let e=Parser.parse(s,source:"通知"),!items.contains(where:{$0.hash==e.hash}){items.insert(e,at:0);found+=1;if let rd=e.repayDay{scheduleRepay(day:rd,note:e.note)}}
-   } }
-  save(); msg=found>0 ? "通知扫描新增 \(found) 笔" : "通知里没扫到新支付（微信没通知时用截屏OCR）"
- }
+
+// MARK: - Store（全离线，数据只存手机）
+final class Store: ObservableObject {
+    @Published var items: [Entry] = []
+    @Published var msg = ""
+    let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("entries.json")
+    init() {
+        if let d = try? Data(contentsOf: file),
+           let v = try? JSONDecoder().decode([Entry].self, from: d) { items = v }
+    }
+    func save() { if let d = try? JSONEncoder().encode(items) { try? d.write(to: file) } }
+    func add(_ e: Entry) {
+        if items.contains(where: { $0.hash == e.hash }) { msg = "已记过，跳过重复"; return }
+        items.insert(e, at: 0); save()
+        msg = e.isRepay
+            ? "已记还款日\(e.repayDay.map { String($0) } ?? "?")号（不计入消费）"
+            : "已记 ¥\(String(format: "%.2f", e.amount)) · \(e.category)"
+        if let d = e.repayDay { scheduleRepay(day: d, note: e.note) }
+    }
+    func addText(_ text: String, source: String) {
+        if let e = Parser.parse(text, source: source) { add(e) }
+        else { msg = "没识别到金额/还款日，换个支付成功页再敲一次" }
+    }
+    func scheduleRepay(day: Int, note: String) {
+        let c = UNUserNotificationCenter.current()
+        c.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        var dc = DateComponents(); dc.day = max(1, day - 1); dc.hour = 9 // 提前一天提醒
+        let content = UNMutableNotificationContent()
+        content.title = "明天还款日"
+        content.body = "\(note) 明天\(day)号还款，记得处理"
+        content.sound = .default
+        c.add(UNNotificationRequest(identifier: "repay-\(day)-\(note)", content: content,
+            trigger: UNCalendarNotificationTrigger(dateMatching: dc, repeats: true)))
+    }
+    func scanNotifications() {
+        let roots = ["/var/mobile/Library/BulletinBoard",
+                     "/var/mobile/Library/UserNotifications",
+                     "/private/var/mobile/Library/BulletinBoard"]
+        var found = 0
+        for root in roots {
+            guard let en = FileManager.default.enumerator(atPath: root) else { continue }
+            for case let f as String in en {
+                let path = root + "/" + f
+                guard let d = try? Data(contentsOf: URL(fileURLWithPath: path)), d.count < 20_000_000 else { continue }
+                let s = String(decoding: d, as: UTF8.self)
+                if (s.contains("微信") || s.contains("支付宝") || s.contains("信用卡") || s.contains("消费")),
+                   let e = Parser.parse(s, source: "通知"),
+                   !items.contains(where: { $0.hash == e.hash }) {
+                    items.insert(e, at: 0); found += 1
+                    if let rd = e.repayDay { scheduleRepay(day: rd, note: e.note) }
+                }
+            }
+        }
+        save()
+        msg = found > 0 ? "通知扫描新增 \(found) 笔" : "通知里没扫到新支付（微信没通知时用轻敲背面）"
+    }
 }
-@main struct AppMain:App{ @StateObject var s=Store(); var body:some Scene{WindowGroup{RootView().environmentObject(s).onOpenURL{url in
- if let c=URLComponents(url:url,resolvingAgainstBaseURL:false),let a=c.queryItems?.first(where:{$0.name=="amount"})?.value,let v=Double(a){s.add(Entry(amount:v,note:c.queryItems?.first(where:{$0.name=="note"})?.value ?? "快捷指令",source:"快捷指令",category:"其他",date:Date(),hash:UUID().uuidString))}
-}}}}
-struct RootView:View{ @State var splash=true; var body:some View{ ZStack{ ContentView(); if splash{ SplashView().onTapGesture{splash=false} } }.onAppear{DispatchQueue.main.asyncAfter(deadline:.now()+2.5){splash=false}} } }
-struct SplashView:View{ var body:some View{ ZStack{ Color.black.ignoresSafeArea()
- VStack(spacing:14){
-  if let p=Bundle.main.path(forResource:"splash",ofType:"png"),let ui=UIImage(contentsOfFile:p){Image(uiImage:ui).resizable().scaledToFit()}
-  Text("ios探索社 · 探索记账").foregroundColor(.white).font(.headline)
-  Text("轻敲背面，账就记好了").foregroundColor(.gray).font(.footnote)
-  if let p=Bundle.main.path(forResource:"qr",ofType:"png"),let ui=UIImage(contentsOfFile:p){Image(uiImage:ui).resizable().scaledToFit().frame(width:110,height:110).background(Color.white).cornerRadius(10)}
-  Text("扫码关注公众号 ios探索社").foregroundColor(.gray).font(.caption)
- }.padding() } } }
-struct ContentView:View{
- @EnvironmentObject var s:Store; @State var amt=""; @State var note=""; @State var pick:PhotosPickerItem?; @State var period=1; @State var income=false
- func inPeriod(_ d:Date)->Bool{ let cal=Calendar.current; return period==0 ? cal.isDateInToday(d) : period==1 ? cal.isDate(d,equalTo:Date(),toGranularity:.month) : cal.isDate(d,equalTo:Date(),toGranularity:.year) }
- var filtered:[Entry]{s.items.filter{inPeriod($0.date)}}
- var expense:Double{filtered.filter{!$0.isIncome && !$0.isRepay}.reduce(0){$0+$1.amount}}
- var incomeSum:Double{filtered.filter{$0.isIncome}.reduce(0){$0+$1.amount}}
- var byCat:[(String,Double)]{ Dictionary(grouping:filtered.filter{!$0.isIncome && !$0.isRepay},by:{$0.category}).map{($0.key,$0.value.reduce(0){$0+$1.amount})}.sorted{$0.1>$1.1} }
- var body:some View{NavigationView{ScrollView{VStack(spacing:14){
-  Picker("",selection:$period){Text("日").tag(0);Text("月").tag(1);Text("年").tag(2)}.pickerStyle(.segmented)
-  HStack(spacing:12){
-   card("支出",expense,.orange); card("收入",incomeSum,.green); card("结余",incomeSum-expense,.blue)
-  }
-  if !byCat.isEmpty{ VStack(alignment:.leading){Text("消费分类（还款不计）").bold()
-   ForEach(byCat,id:\.0){c in HStack{Text(c.0).frame(width:50,alignment:.leading); GeometryReader{g in RoundedRectangle(cornerRadius:5).fill(LinearGradient(colors:[.orange,.pink],startPoint:.leading,endPoint:.trailing)).frame(width:max(6,g.size.width*CGFloat(c.1/max(1,byCat.first?.1 ?? 1))))}.frame(height:14); Text("¥\(String(format:"%.0f",c.1))").font(.caption)} }
-  }.padding().background(Color(.secondarySystemBackground)).cornerRadius(16) }
-  let repays=s.items.filter{$0.isRepay && $0.repayDay != nil}
-  if !repays.isEmpty{ VStack(alignment:.leading){Text("还款提醒（提前一天）").bold(); ForEach(repays){e in Text("每月\(e.repayDay!)号 · \(e.note)").font(.footnote)} }.frame(maxWidth:.infinity,alignment:.leading).padding().background(Color.orange.opacity(0.12)).cornerRadius(16) }
-  if !s.msg.isEmpty{Text(s.msg).foregroundColor(.secondary).font(.footnote)}
-  HStack{TextField("金额",text:$amt).keyboardType(.decimalPad);TextField("备注",text:$note);Toggle("收入",isOn:$income).fixedSize();Button("记"){if let v=Double(amt){s.add(Entry(amount:v,note:note.isEmpty ? "手动":note,source:"手动",category:note.contains("还款") ? "还款":"其他",date:Date(),hash:UUID().uuidString,isIncome:income));amt="";note=""}}}
-  VStack(alignment:.leading,spacing:6){Text("轻敲背面自动记账").bold()
-   Text("1. 快捷指令新建：截屏 → 提取图像中的文本 → 打开URL jizhang://add?amount=金额").font(.footnote)
-   Text("2. 设置→辅助功能→触控→轻点背面→轻点两下，选刚建的快捷指令").font(.footnote)
-   Text("3. 支付后轻敲背面两下即可；也可回本App用截屏OCR").font(.footnote)
-   Button("打开快捷指令App"){if let u=URL(string:"shortcuts://"){UIApplication.shared.open(u)}}
-  }.frame(maxWidth:.infinity,alignment:.leading).padding().background(Color.blue.opacity(0.10)).cornerRadius(16)
-  HStack{ Button("扫描支付通知"){s.scanNotifications()}; PhotosPicker(selection:$pick,matching:.images){Text("截屏OCR记账")} }.buttonStyle(.borderedProminent)
-  Text("背敲截屏后选最新截图OCR；还款截图自动提取还款日。全部离线。").font(.footnote).foregroundColor(.secondary)
-  ForEach(s.items){e in HStack{VStack(alignment:.leading){Text(e.note);Text("\(e.source) · \(e.category)\(e.repayDay.map{" · 每月\($0)号"} ?? "") · \(e.date.formatted(date:.abbreviated,time:.shortened))").font(.caption).foregroundColor(.secondary)};Spacer();Text("\(e.isIncome ? "+":"-")¥\(String(format:"%.2f",e.amount))").foregroundColor(e.isRepay ? .gray : e.isIncome ? .green : .primary)}.padding(.vertical,4)}
- }.padding()}.navigationTitle("探索记账")
- .onChange(of:pick){item in Task{ guard let item,let d=try? await item.loadTransferable(type:Data.self),let img=UIImage(data:d),let cg=img.cgImage else{return}
-   let req=VNRecognizeTextRequest{req,_ in let text=(req.results as? [VNRecognizedTextObservation] ?? []).compactMap{$0.topCandidates(1).first?.string}.joined(separator:"\n"); DispatchQueue.main.async{ if let e=Parser.parse(text,source:"截屏OCR"){s.add(e)}else{s.msg="截图里没识别到金额/还款日"} } }
-   req.recognitionLanguages=["zh-Hans","en-US"]; req.recognitionLevel=.accurate
-   try? VNImageRequestHandler(cgImage:cg).perform([req]) } }
- }}
- func card(_ t:String,_ v:Double,_ c:Color)->some View{ VStack{Text(t).font(.caption).foregroundColor(.secondary);Text("¥\(String(format:"%.2f",v))").bold().foregroundColor(c)}.frame(maxWidth:.infinity).padding().background(Color(.secondarySystemBackground)).cornerRadius(16) }
+
+// MARK: - App 入口：jizhang://add?text=URL编码文本（兼容旧 amount/note）
+@main struct AppMain: App {
+    @StateObject var s = Store()
+    var body: some Scene {
+        WindowGroup {
+            RootView().environmentObject(s).onOpenURL { url in
+                guard let c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
+                let q = c.queryItems ?? []
+                if let text = q.first(where: { $0.name == "text" })?.value, !text.isEmpty {
+                    s.addText(text, source: "轻敲背面")
+                } else if let a = q.first(where: { $0.name == "amount" })?.value, let v = Double(a) {
+                    s.add(Entry(amount: v,
+                                note: q.first(where: { $0.name == "note" })?.value ?? "快捷指令",
+                                source: "快捷指令", category: "其他", date: Date(),
+                                hash: UUID().uuidString))
+                }
+            }
+        }
+    }
+}
+
+struct RootView: View {
+    @State var splash = true
+    var body: some View {
+        ZStack {
+            ContentView()
+            if splash { SplashView().onTapGesture { splash = false } }
+        }
+        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { splash = false } }
+    }
+}
+
+struct SplashView: View {
+    var body: some View {
+        ZStack {
+            Color(red: 0.03, green: 0.07, blue: 0.15).ignoresSafeArea()
+            if let p = Bundle.main.path(forResource: "splash", ofType: "png"),
+               let ui = UIImage(contentsOfFile: p) {
+                Image(uiImage: ui).resizable().scaledToFill().ignoresSafeArea()
+            }
+        }
+    }
+}
+
+// MARK: - 主题（第一版：深蓝 + 橙）
+let kBlue = Color(red: 0.04, green: 0.43, blue: 0.94)
+let kDeep = Color(red: 0.04, green: 0.16, blue: 0.36)
+let kOrange = Color(red: 1.0, green: 0.58, blue: 0.0)
+let kGreen = Color(red: 0.0, green: 0.72, blue: 0.45)
+let kBG = Color(red: 0.965, green: 0.973, blue: 0.988)
+
+func money(_ v: Double) -> String { "¥" + String(format: "%.2f", v) }
+func money0(_ v: Double) -> String { "¥" + String(format: "%.0f", v) }
+
+struct ContentView: View {
+    @EnvironmentObject var s: Store
+    @State var tab = 0
+    var body: some View {
+        TabView(selection: $tab) {
+            HomeView(tab: $tab).tabItem { Label("首页", systemImage: "house.fill") }.tag(0)
+            BillsView().tabItem { Label("账单", systemImage: "creditcard.fill") }.tag(1)
+            StatsView().tabItem { Label("统计", systemImage: "chart.bar.fill") }.tag(2)
+            MineView().tabItem { Label("我的", systemImage: "person.fill") }.tag(3)
+        }
+        .accentColor(kBlue)
+    }
+}
+
+// 期间汇总
+struct Sums {
+    let expense: Double, income: Double
+    var balance: Double { income - expense }
+}
+func sums(_ items: [Entry], period: Int) -> Sums {
+    let cal = Calendar.current
+    let f = items.filter {
+        period == 0 ? cal.isDateInToday($0.date)
+        : period == 1 ? cal.isDate($0.date, equalTo: Date(), toGranularity: .month)
+        : cal.isDate($0.date, equalTo: Date(), toGranularity: .year)
+    }
+    return Sums(expense: f.filter { !$0.isIncome && !$0.isRepay }.reduce(0) { $0 + $1.amount },
+                income: f.filter { $0.isIncome }.reduce(0) { $0 + $1.amount })
+}
+
+struct EntryRow: View {
+    let e: Entry
+    var color: Color {
+        switch e.category {
+        case "餐饮": return kOrange
+        case "交通": return kBlue
+        case "购物": return .purple
+        case "缴费": return .teal
+        case "还款": return .gray
+        default: return e.isIncome ? kGreen : .gray
+        }
+    }
+    var body: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Circle().fill(color).frame(width: 46, height: 46)
+                Text(String(e.category.prefix(1))).foregroundColor(.white).font(.headline)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(e.isIncome ? (e.category == "其他" ? "收入" : e.category) : e.category)
+                    .font(.body.weight(.medium))
+                Text("\(e.source) · \(e.note)\(e.isRepay ? " · 不计入消费" : "")")
+                    .font(.caption).foregroundColor(.secondary).lineLimit(1)
+            }
+            Spacer()
+            Text("\(e.isIncome ? "+" : "-")\(money(e.amount))")
+                .font(.body.weight(.semibold))
+                .foregroundColor(e.isRepay ? .gray : e.isIncome ? kGreen : .primary)
+        }
+        .padding(14)
+        .background(Color.white).cornerRadius(18)
+    }
+}
+
+// MARK: - 首页
+struct HomeView: View {
+    @EnvironmentObject var s: Store
+    @Binding var tab: Int
+    var body: some View {
+        let m = sums(s.items, period: 1)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("探索记账").font(.largeTitle.bold())
+                Text("轻敲背面，账就记好了").foregroundColor(.secondary)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("本月支出").foregroundColor(Color.white.opacity(0.75))
+                    Text(money(m.expense)).font(.system(size: 40, weight: .bold)).foregroundColor(.white)
+                    HStack {
+                        Text("本月收入  \(money0(m.income))").foregroundColor(Color(red: 0.47, green: 0.9, blue: 0.7))
+                        Spacer()
+                        Text("结余  \(money0(m.balance))").foregroundColor(Color(red: 1, green: 0.78, blue: 0.51))
+                    }.font(.subheadline.weight(.medium))
+                    Button { tab = 3 } label: {
+                        Text("轻敲背面记一笔").font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 18).padding(.vertical, 10)
+                            .background(kOrange).foregroundColor(.white).cornerRadius(20)
+                    }
+                }
+                .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+                .background(kDeep).cornerRadius(26)
+                if !s.msg.isEmpty {
+                    Text(s.msg).font(.footnote).foregroundColor(.secondary)
+                }
+                Text("最近账单").font(.title3.bold())
+                if s.items.isEmpty {
+                    Text("还没有账单。支付后轻敲背面两下，或去「我的」先设置快捷指令。")
+                        .foregroundColor(.secondary).font(.subheadline)
+                }
+                ForEach(Array(s.items.prefix(10))) { EntryRow(e: $0) }
+            }
+            .padding(18)
+        }
+        .background(kBG.ignoresSafeArea())
+    }
+}
+
+// MARK: - 账单 / 还款
+struct BillsView: View {
+    @EnvironmentObject var s: Store
+    @State var pick: PhotosPickerItem?
+    func daysLeft(_ day: Int) -> Int {
+        let cal = Calendar.current
+        let today = cal.component(.day, from: Date())
+        if day >= today { return day - today }
+        let range = cal.range(of: .day, in: .month, for: Date())?.count ?? 30
+        return range - today + day
+    }
+    var body: some View {
+        let repays = s.items.filter { $0.isRepay && $0.repayDay != nil }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("账单").font(.largeTitle.bold())
+                Text("信用卡还款提醒").foregroundColor(.secondary)
+                if repays.isEmpty {
+                    Text("还没有还款提醒。把银行账单截屏选进来，自动认出每月哪天还款。")
+                        .foregroundColor(.secondary).font(.subheadline)
+                }
+                ForEach(repays) { e in
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 12) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 10).fill(kBlue).frame(width: 52, height: 36)
+                                Text("卡").foregroundColor(.white).font(.headline)
+                            }
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(e.note).font(.headline).lineLimit(1)
+                                Text("每月 \(e.repayDay!) 日还款").foregroundColor(.secondary).font(.subheadline)
+                            }
+                        }
+                        Text("还有 \(daysLeft(e.repayDay!)) 天 · 提前1天提醒")
+                            .font(.footnote.weight(.medium)).foregroundColor(kBlue)
+                            .padding(.horizontal, 14).padding(.vertical, 8)
+                            .background(kBlue.opacity(0.1)).cornerRadius(16)
+                    }
+                    .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.white).cornerRadius(22)
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("截屏添加还款日").font(.title3.bold())
+                    Text("把银行账单截屏发进来，自动认出每月哪天还款。还款不计入消费统计。")
+                        .foregroundColor(.secondary).font(.subheadline)
+                    PhotosPicker(selection: $pick, matching: .images) {
+                        Text("选择截屏").font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 20).padding(.vertical, 11)
+                            .background(kBlue).foregroundColor(.white).cornerRadius(22)
+                    }
+                }
+                .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.white).cornerRadius(22)
+                Text("全部账单").font(.title3.bold())
+                ForEach(s.items) { EntryRow(e: $0) }
+            }
+            .padding(18)
+        }
+        .background(kBG.ignoresSafeArea())
+        .onChange(of: pick) { item in ocr(item) }
+    }
+    func ocr(_ item: PhotosPickerItem?) {
+        Task {
+            guard let item, let d = try? await item.loadTransferable(type: Data.self),
+                  let img = UIImage(data: d), let cg = img.cgImage else { return }
+            let req = VNRecognizeTextRequest { req, _ in
+                let text = (req.results as? [VNRecognizedTextObservation] ?? [])
+                    .compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+                DispatchQueue.main.async { s.addText(text, source: "截屏OCR") }
+            }
+            req.recognitionLanguages = ["zh-Hans", "en-US"]
+            req.recognitionLevel = .accurate
+            try? VNImageRequestHandler(cgImage: cg).perform([req])
+        }
+    }
+}
+
+// MARK: - 统计（柱顶标金额 / 分类横条标金额+占比）
+struct StatsView: View {
+    @EnvironmentObject var s: Store
+    @State var period = 1 // 0日 1月 2年
+    var buckets: [(String, Double)] {
+        let cal = Calendar.current
+        let exp = s.items.filter { !$0.isIncome && !$0.isRepay }
+        if period == 0 {
+            return (0..<12).map { i in
+                let h = i * 2
+                let v = exp.filter { cal.isDateInToday($0.date) && cal.component(.hour, from: $0.date) / 2 == i }
+                    .reduce(0) { $0 + $1.amount }
+                return ("\(h)时", v)
+            }
+        } else if period == 1 {
+            let days = cal.range(of: .day, in: .month, for: Date())?.count ?? 30
+            let today = cal.component(.day, from: Date())
+            let start = max(1, today - 11)
+            return (start...min(days, start + 11)).map { d in
+                let v = exp.filter {
+                    cal.isDate($0.date, equalTo: Date(), toGranularity: .month)
+                        && cal.component(.day, from: $0.date) == d
+                }.reduce(0) { $0 + $1.amount }
+                return ("\(d)日", v)
+            }
+        } else {
+            return (1...12).map { mo in
+                let v = exp.filter {
+                    cal.isDate($0.date, equalTo: Date(), toGranularity: .year)
+                        && cal.component(.month, from: $0.date) == mo
+                }.reduce(0) { $0 + $1.amount }
+                return ("\(mo)月", v)
+            }
+        }
+    }
+    var byCat: [(String, Double)] {
+        let cal = Calendar.current
+        let f = s.items.filter {
+            !$0.isIncome && !$0.isRepay && (period == 0 ? cal.isDateInToday($0.date)
+                : period == 1 ? cal.isDate($0.date, equalTo: Date(), toGranularity: .month)
+                : cal.isDate($0.date, equalTo: Date(), toGranularity: .year))
+        }
+        return Dictionary(grouping: f, by: { $0.category })
+            .map { ($0.key, $0.value.reduce(0) { $0 + $1.amount }) }
+            .sorted { $0.1 > $1.1 }
+    }
+    var body: some View {
+        let sum = sums(s.items, period: period)
+        let bs = buckets
+        let maxV = max(1, bs.map { $0.1 }.max() ?? 1)
+        let total = max(1, byCat.reduce(0) { $0 + $1.1 })
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("统计").font(.largeTitle.bold())
+                Text("日 / 月 / 年，一眼看清").foregroundColor(.secondary)
+                Picker("", selection: $period) {
+                    Text("日").tag(0); Text("月").tag(1); Text("年").tag(2)
+                }.pickerStyle(.segmented)
+                HStack(spacing: 12) {
+                    statCard("支出", sum.expense, kOrange)
+                    statCard("收入", sum.income, kGreen)
+                    statCard("结余", sum.balance, kBlue)
+                }
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(period == 0 ? "今日每2小时支出" : period == 1 ? "本月每日支出" : "今年每月支出")
+                        .font(.headline)
+                    HStack(alignment: .bottom, spacing: 6) {
+                        ForEach(Array(bs.enumerated()), id: \.offset) { _, b in
+                            VStack(spacing: 4) {
+                                Text(b.1 > 0 ? String(format: "%.0f", b.1) : "")
+                                    .font(.system(size: 10, weight: .medium)).lineLimit(1)
+                                    .minimumScaleFactor(0.6)
+                                RoundedRectangle(cornerRadius: 6)
+                                    .fill(b.1 == maxV && b.1 > 0 ? kOrange : kBlue)
+                                    .frame(height: max(4, 150 * CGFloat(b.1 / maxV)))
+                                Text(b.0).font(.system(size: 10)).foregroundColor(.secondary).lineLimit(1)
+                                    .minimumScaleFactor(0.6)
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                    }
+                    .frame(height: 200, alignment: .bottom)
+                }
+                .padding(18).background(Color.white).cornerRadius(22)
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("花在哪了").font(.headline)
+                    if byCat.isEmpty { Text("暂无消费数据").foregroundColor(.secondary).font(.subheadline) }
+                    ForEach(byCat, id: \.0) { c in
+                        HStack(spacing: 10) {
+                            Text(c.0).frame(width: 48, alignment: .leading)
+                            GeometryReader { g in
+                                ZStack(alignment: .leading) {
+                                    RoundedRectangle(cornerRadius: 8).fill(Color.gray.opacity(0.12))
+                                    RoundedRectangle(cornerRadius: 8).fill(kOrange)
+                                        .frame(width: max(8, g.size.width * CGFloat(c.1 / total)))
+                                }
+                            }.frame(height: 16)
+                            VStack(alignment: .trailing, spacing: 1) {
+                                Text(money0(c.1)).font(.subheadline.weight(.semibold))
+                                Text("\(Int(c.1 / total * 100))%").font(.caption).foregroundColor(.secondary)
+                            }.frame(width: 76, alignment: .trailing)
+                        }
+                    }
+                }
+                .padding(18).background(Color.white).cornerRadius(22)
+            }
+            .padding(18)
+        }
+        .background(kBG.ignoresSafeArea())
+    }
+    func statCard(_ t: String, _ v: Double, _ c: Color) -> some View {
+        VStack(spacing: 4) {
+            Text(t).font(.caption).foregroundColor(.secondary)
+            Text(money(v)).font(.subheadline.bold()).foregroundColor(c).lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 14)
+        .background(Color.white).cornerRadius(18)
+    }
+}
+
+// MARK: - 我的（轻敲背面一键设置引导 + 公众号二维码）
+struct MineView: View {
+    @EnvironmentObject var s: Store
+    @State var amt = ""
+    @State var note = ""
+    @State var income = false
+    @State var copied = false
+    let template = "jizhang://add?text="
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("我的").font(.largeTitle.bold())
+                Text("ios探索社 出品").foregroundColor(.secondary)
+
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("轻敲背面设置").font(.title3.bold())
+                    Text("截屏只在内存里看一眼，不存相册。按下面建一次快捷指令，以后支付完轻敲背面两下就记好了。")
+                        .font(.subheadline).foregroundColor(.secondary)
+                    step(1, "打开「快捷指令」→ 右上角 + 新建指令，名字叫「探索记账」")
+                    step(2, "添加动作「截屏」")
+                    step(3, "添加动作「提取图像中的文本」（输入选上一步的截屏）")
+                    step(4, "添加动作「URL 编码」（输入选提取到的文本）")
+                    step(5, "添加动作「文本」，内容填：jizhang://add?text= 后面插入上一步的「已编码文本」变量")
+                    step(6, "添加动作「打开 URL」，输入选上一步的文本")
+                    step(7, "最后手动绑定：设置 → 辅助功能 → 触控 → 轻点背面 → 轻点两下 → 选「探索记账」。这一步 iOS 不让 App 代劳，必须自己点。")
+                    HStack(spacing: 12) {
+                        Button {
+                            if let u = URL(string: "shortcuts://create-shortcut") {
+                                UIApplication.shared.open(u)
+                            }
+                        } label: {
+                            Text("打开快捷指令新建").font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 16).padding(.vertical, 11)
+                                .background(kBlue).foregroundColor(.white).cornerRadius(22)
+                        }
+                        Button {
+                            UIPasteboard.general.string = template
+                            copied = true
+                        } label: {
+                            Text(copied ? "已复制" : "复制链接前缀").font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 16).padding(.vertical, 11)
+                                .background(kBlue.opacity(0.12)).foregroundColor(kBlue).cornerRadius(22)
+                        }
+                    }
+                }
+                .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.white).cornerRadius(22)
+
+                HStack(spacing: 16) {
+                    if let p = Bundle.main.path(forResource: "qr", ofType: "png"),
+                       let ui = UIImage(contentsOfFile: p) {
+                        Image(uiImage: ui).resizable().scaledToFit()
+                            .frame(width: 104, height: 104).cornerRadius(14)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("微信公众号").font(.caption).foregroundColor(.secondary)
+                        Text("ios探索社").font(.title2.bold())
+                        Text("长按识别关注").font(.subheadline).foregroundColor(kBlue)
+                    }
+                    Spacer()
+                }
+                .padding(18).background(Color.white).cornerRadius(22)
+
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("手动记一笔（备用）").font(.headline)
+                    HStack {
+                        TextField("金额", text: $amt).keyboardType(.decimalPad)
+                            .textFieldStyle(.roundedBorder)
+                        TextField("备注", text: $note).textFieldStyle(.roundedBorder)
+                        Toggle("收入", isOn: $income).fixedSize()
+                        Button("记") {
+                            if let v = Double(amt) {
+                                s.add(Entry(amount: v, note: note.isEmpty ? "手动" : note,
+                                            source: "手动",
+                                            category: note.contains("还款") ? "还款" : "其他",
+                                            date: Date(), hash: UUID().uuidString, isIncome: income))
+                                amt = ""; note = ""
+                            }
+                        }.buttonStyle(.borderedProminent)
+                    }
+                    Button("扫描支付通知（巨魔）") { s.scanNotifications() }
+                        .buttonStyle(.bordered)
+                    if !s.msg.isEmpty { Text(s.msg).font(.footnote).foregroundColor(.secondary) }
+                }
+                .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.white).cornerRadius(22)
+
+                row("数据只存手机 · 全离线 · 无广告")
+                row("关于探索记账 · ios探索社")
+            }
+            .padding(18)
+        }
+        .background(kBG.ignoresSafeArea())
+    }
+    func step(_ n: Int, _ t: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            ZStack {
+                Circle().fill(kBlue).frame(width: 26, height: 26)
+                Text("\(n)").font(.caption.bold()).foregroundColor(.white)
+            }
+            Text(t).font(.subheadline)
+            Spacer()
+        }
+    }
+    func row(_ t: String) -> some View {
+        HStack {
+            Text(t)
+            Spacer()
+            Text("›").foregroundColor(.secondary)
+        }
+        .padding(18).background(Color.white).cornerRadius(18)
+    }
 }

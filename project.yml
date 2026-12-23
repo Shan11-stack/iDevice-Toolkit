@@ -20,6 +20,8 @@ targets:
           - CFBundleURLName: com.ios.jizhang
             CFBundleURLSchemes: [jizhang]
         NSPhotoLibraryUsageDescription: "选择支付截图进行离线识别记账"
+        CFBundleIconFiles: [icon]
+        NSUserNotificationsUsageDescription: "信用卡还款日前一天提醒"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ios.jizhang
