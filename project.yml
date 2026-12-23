@@ -30,3 +30,4 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         CODE_SIGNING_ALLOWED: NO
+        OTHER_LDFLAGS: "-weak_framework AppIntents"

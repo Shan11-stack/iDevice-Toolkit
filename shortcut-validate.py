@@ -18,10 +18,11 @@ for i, a in enumerate(acts):
     for uuid_, name in refs[before:]:
         assert uuid_ in seen, f"动作{i} 引用不存在/非前置 UUID {uuid_} ({name})"
     seen[p["UUID"]] = a["WFWorkflowActionIdentifier"]
-# 链完整性: extract/urlencode/openurl 必须有输入, gettext 必须内嵌
+# 链完整性: extract 有图, AppIntent 有 text 且 kind/category 留空弹窗, 通知有正文
 keys = [set(a["WFWorkflowActionParameters"]) for a in acts]
 assert "WFImage" in keys[1], "extract 缺 WFImage"
-assert "WFInput" in keys[2] and acts[2]["WFWorkflowActionParameters"].get("WFEncodeMode") == "Encode"
-assert "WFInput" in keys[4], "openurl 缺 WFInput"
+assert acts[2]["WFWorkflowActionIdentifier"] == "com.ios.jizhang.RecordEntryIntent"
+assert "text" in keys[2] and "kind" not in keys[2] and "category" not in keys[2], "AppIntent 参数不对"
+assert "WFNotificationActionBody" in keys[3], "通知缺正文"
 print(f"OK {path}: {len(acts)} 动作, {len(refs)} 引用全部指向前置动作")
 for uuid_, name in refs: print(" ", name, "->", seen[uuid_])

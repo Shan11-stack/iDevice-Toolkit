@@ -3,6 +3,9 @@ import Vision
 import UIKit
 import UserNotifications
 import Photos
+#if canImport(AppIntents)
+import AppIntents
+#endif
 
 // MARK: - Model
 struct Entry: Codable, Identifiable {
@@ -110,33 +113,59 @@ struct Parser {
     }
 }
 
-// MARK: - Store（全离线，数据只存手机）
-final class Store: ObservableObject {
-    @Published var items: [Entry] = []
-    @Published var msg = ""
-    let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("entries.json")
-    init() {
+
+// MARK: - 后台记账引擎（AppIntent / URL / App 内共用，文件为唯一数据源）
+enum RecordEngine {
+    static var file: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("entries.json")
+    }
+    static func load() -> [Entry] {
         if let d = try? Data(contentsOf: file),
-           let v = try? JSONDecoder().decode([Entry].self, from: d) { items = v }
+           let v = try? JSONDecoder().decode([Entry].self, from: d) { return v }
+        return []
     }
-    func save() { if let d = try? JSONEncoder().encode(items) { try? d.write(to: file) } }
-    func add(_ e: Entry) {
-        if items.contains(where: { $0.hash == e.hash }) { msg = "已记过，跳过重复"; return }
-        items.insert(e, at: 0); save()
-        msg = e.isRepay
-            ? "已记还款日\(e.repayDay.map { String($0) } ?? "?")号（不计入消费）"
-            : "已记 ¥\(String(format: "%.2f", e.amount)) · \(e.category)"
+    static func save(_ items: [Entry]) {
+        if let d = try? JSONEncoder().encode(items) { try? d.write(to: file, options: .atomic) }
+    }
+    static func money(_ v: Double) -> String { "¥" + String(format: "%.2f", v) }
+    // kind: 消费/收入/还款；category: 18 类之一。nil 时用 Parser 判断。
+    // 返回给快捷指令弹窗/通知看的结果文本。
+    static func record(text raw: String, source: String = "轻敲背面",
+                       kind: String? = nil, category: String? = nil) -> String {
+        var text = raw.replacingOccurrences(of: "+", with: " ")
+        for _ in 0..<2 { // 容忍双重 URL 编码
+            if let d = text.removingPercentEncoding, d != text { text = d } else { break }
+        }
+        text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, var e = Parser.parse(text, source: source) else {
+            return "没识别到金额，换个支付成功页再敲一次"
+        }
+        if let kind = kind {
+            if kind == "还款" { e.category = "还款"; e.isIncome = false }
+            else {
+                e.isIncome = (kind == "收入")
+                if e.category == "还款" { e.category = category ?? "其他"; e.repayDay = nil }
+            }
+        }
+        if let category = category, e.category != "还款" { e.category = category }
+        var items = load()
+        // 去重只拦 5 分钟内的同一笔（防连敲两下）；隔久了同金额同商户是新的一笔，照记。
+        // 旧版按文本哈希永久去重，她复测同一页会被拦下且无提示，这是不录入的主因。
+        if items.contains(where: { $0.hash == e.hash && abs($0.date.timeIntervalSinceNow) < 300 }) {
+            return "这笔刚记过，已跳过 \(money(e.amount)) · \(e.category)"
+        }
+        items.insert(e, at: 0); save(items)
         if let d = e.repayDay { scheduleRepay(day: d, note: e.note) }
+        if e.isRepay {
+            return "记账成功 还款日\(e.repayDay.map { String($0) } ?? "?")号 · \(e.note)（不计入消费）"
+        }
+        return "记账成功 \(e.isIncome ? "+" : "-")\(money(e.amount)) · \(e.category)"
     }
-    func addText(_ text: String, source: String) {
-        if let e = Parser.parse(text, source: source) { add(e) }
-        else { msg = "没识别到金额/还款日，换个支付成功页再敲一次" }
-    }
-    func scheduleRepay(day: Int, note: String) {
+    static func scheduleRepay(day: Int, note: String) {
         let c = UNUserNotificationCenter.current()
         c.requestAuthorization(options: [.alert, .sound]) { _, _ in }
-        var dc = DateComponents(); dc.day = max(1, day - 1); dc.hour = 9 // 提前一天提醒
+        var dc = DateComponents(); dc.day = max(1, day - 1); dc.hour = 9
         let content = UNMutableNotificationContent()
         content.title = "明天还款日"
         content.body = "\(note) 明天\(day)号还款，记得处理"
@@ -144,6 +173,103 @@ final class Store: ObservableObject {
         c.add(UNNotificationRequest(identifier: "repay-\(day)-\(note)", content: content,
             trigger: UNCalendarNotificationTrigger(dateMatching: dc, repeats: true)))
     }
+}
+
+#if canImport(AppIntents)
+// MARK: - AppIntent：不进 App 后台记账，弹窗选消费/收入 + 分类（iOS 16+）
+@available(iOS 16.0, *)
+enum RecordKind: String, AppEnum {
+    case expense = "消费"
+    case income = "收入"
+    case repay = "还款"
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "类型"
+    static var caseDisplayRepresentations: [RecordKind: DisplayRepresentation] = [
+        .expense: "消费", .income: "收入", .repay: "还款"
+    ]
+}
+
+@available(iOS 16.0, *)
+enum RecordCategory: String, AppEnum {
+    case food = "餐饮", traffic = "交通", shopping = "购物", housing = "住房"
+    case comm = "通讯", medical = "医疗", education = "教育", fun = "娱乐"
+    case clothes = "服饰", beauty = "美容", travel = "旅行", pet = "宠物"
+    case gift = "人情", transfer = "转账", finance = "理财", salary = "工资"
+    case other = "其他"
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "分类"
+    static var caseDisplayRepresentations: [RecordCategory: DisplayRepresentation] = [
+        .food: "餐饮", .traffic: "交通", .shopping: "购物", .housing: "住房",
+        .comm: "通讯", .medical: "医疗", .education: "教育", .fun: "娱乐",
+        .clothes: "服饰", .beauty: "美容", .travel: "旅行", .pet: "宠物",
+        .gift: "人情", .transfer: "转账", .finance: "理财", .salary: "工资",
+        .other: "其他"
+    ]
+}
+
+@available(iOS 16.0, *)
+struct RecordEntryIntent: AppIntent {
+    static var title: LocalizedStringResource = "探索记账记一笔"
+    static var description = IntentDescription("解析支付截屏文本，后台记账，不打开 App")
+    static var openAppWhenRun: Bool = false
+    @Parameter(title: "支付文本") var text: String
+    @Parameter(title: "类型") var kind: RecordKind?
+    @Parameter(title: "分类") var category: RecordCategory?
+    static var parameterSummary: some ParameterSummary {
+        Summary("记一笔 \(\.$text)")
+    }
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+        guard let parsed = Parser.parse(text, source: "轻敲背面") else {
+            let r = "没识别到金额，换个支付成功页再敲一次"
+            return .result(value: r, dialog: IntentDialog(stringLiteral: r))
+        }
+        // 弹窗确认：先报识别金额，再选消费/收入、选分类（还款跳过分类）
+        if kind == nil {
+            throw $kind.needsValueError(IntentDialog(stringLiteral:
+                "识别到 \(RecordEngine.money(parsed.amount))（\(parsed.note)），这是消费还是收入？"))
+        }
+        if kind != .repay && category == nil {
+            throw $category.needsValueError(IntentDialog(stringLiteral:
+                "\(RecordEngine.money(parsed.amount)) 记到哪个分类？（自动识别是\(parsed.category)）"))
+        }
+        let r = RecordEngine.record(text: text, kind: kind?.rawValue,
+                                    category: category?.rawValue)
+        return .result(value: r, dialog: IntentDialog(stringLiteral: r))
+    }
+}
+
+@available(iOS 16.0, *)
+struct JiZhangShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: RecordEntryIntent(),
+                    phrases: ["用 \(.applicationName) 记一笔"],
+                    shortTitle: "探索记账记一笔",
+                    systemImageName: "book.fill")
+    }
+}
+#endif
+
+// MARK: - Store（全离线，数据只存手机）
+final class Store: ObservableObject {
+    @Published var items: [Entry] = []
+    @Published var msg = ""
+    let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("entries.json")
+    init() { items = RecordEngine.load() }
+    func reload() { items = RecordEngine.load() }
+    func save() { if let d = try? JSONEncoder().encode(items) { try? d.write(to: file) } }
+    func add(_ e: Entry) {
+        reload()
+        if items.contains(where: { $0.hash == e.hash && abs($0.date.timeIntervalSinceNow) < 300 }) { msg = "这笔刚记过，已跳过"; return }
+        items.insert(e, at: 0); save()
+        msg = e.isRepay
+            ? "已记还款日\(e.repayDay.map { String($0) } ?? "?")号（不计入消费）"
+            : "已记 ¥\(String(format: "%.2f", e.amount)) · \(e.category)"
+        if let d = e.repayDay { scheduleRepay(day: d, note: e.note) }
+    }
+    func addText(_ text: String, source: String) {
+        msg = RecordEngine.record(text: text, source: source)
+        reload()
+    }
+    func scheduleRepay(day: Int, note: String) { RecordEngine.scheduleRepay(day: day, note: note) }
     func scanNotifications() {
         let roots = ["/var/mobile/Library/BulletinBoard",
                      "/var/mobile/Library/UserNotifications",
@@ -176,8 +302,9 @@ final class Store: ObservableObject {
             RootView().environmentObject(s).onOpenURL { url in
                 guard let c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
                 let q = c.queryItems ?? []
-                if let text = q.first(where: { $0.name == "text" })?.value, !text.isEmpty {
-                    s.addText(text, source: "轻敲背面")
+                if let raw = q.first(where: { $0.name == "text" })?.value, !raw.isEmpty {
+                    // URLComponents 已解一层；文本变量带换行/双重编码时 RecordEngine 再容错解
+                    s.addText(raw, source: "轻敲背面")
                 } else if let a = q.first(where: { $0.name == "amount" })?.value, let v = Double(a) {
                     s.add(Entry(amount: v,
                                 note: q.first(where: { $0.name == "note" })?.value ?? "快捷指令",
@@ -746,7 +873,7 @@ struct MineView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     setRow("hand.tap.fill", kBlue, "轻敲背面", "截屏只看一眼，不存相册")
                     VStack(alignment: .leading, spacing: 12) {
-                        step(1, "点「一键导入快捷指令」，弹出分享菜单后选「快捷指令」")
+                        step(1, "点「一键导入快捷指令」，弹出分享菜单后选「快捷指令」（新版敲完不进 App，弹窗选消费/收入和分类）")
                         step(2, "在快捷指令里点「添加快捷指令」")
                         step(3, "最后绑定：设置 → 辅助功能 → 触控 → 轻点背面 → 轻点两下 → 选「探索记账」。这一步 iOS 不让 App 代劳，必须自己点。")
                         Button {
@@ -760,7 +887,7 @@ struct MineView: View {
                         if !importMsg.isEmpty {
                             Text(importMsg).font(.footnote).foregroundColor(.secondary)
                         }
-                        Text("说明：iOS 15 以上只让导入带签名的快捷指令，点导入时 App 会联网把这个指令文件发去签名服务签一次（只有指令本身，不含你的账单），签好立刻弹出导入。没网或签名失败时，可按下面手动建：截屏 → 提取图像中的文本 → URL 编码 → 文本「jizhang://add?text=已编码文本」→ 打开 URL。iOS 14 还可在设置 → 快捷指令里打开「允许不受信任的快捷指令」后导入未签名文件。")
+                        Text("说明：iOS 15 以上只让导入带签名的快捷指令，点导入时 App 会联网把这个指令文件发去签名服务签一次（只有指令本身，不含你的账单），签好立刻弹出导入。没网或签名失败时，可按下面手动建（iOS 14 备用，会打开 App）：截屏 → 提取图像中的文本 → URL 编码 → 文本「jizhang://add?text=已编码文本」→ 打开 URL；iOS 16+ 手动建：截屏 → 提取图像中的文本 →「探索记账记一笔」→ 显示通知。iOS 14 还可在设置 → 快捷指令里打开「允许不受信任的快捷指令」后导入未签名文件。")
                             .font(.caption).foregroundColor(.secondary)
                         HStack(spacing: 12) {
                             Button {
