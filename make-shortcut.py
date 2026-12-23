@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""生成探索记账快捷指令（新版不进 App）：
-截屏 -> 提取图像中的文本 -> 探索记账记一笔(AppIntent,弹窗选消费/收入+分类,后台记账)
-     -> 显示通知(记账成功 ¥X 分类)
-iOS 14 无 AppIntent，走 App 内手动备用 URL 方案。
+"""生成探索记账快捷指令 v1.1（图片直传）：
+截屏 -> 探索记账记一笔(AppIntent image=截屏, App内Vision OCR, 弹窗只选消费/收入/还款+分类)
+     -> 显示通知(记账成功)
+不走快捷指令「提取图像中的文本」，不弹窗输金额。
 """
 import plistlib, uuid
 
@@ -16,12 +16,10 @@ def token_string(out_uuid, name, prefix=""):
                           {"OutputName": name, "OutputUUID": out_uuid, "Type": "ActionOutput"}}},
             "WFSerializationType": "WFTextTokenString"}
 
-u_shot, u_text, u_intent, u_note = U(), U(), U(), U()
+u_shot, u_intent, u_note = U(), U(), U()
 actions = [
     {"WFWorkflowActionIdentifier": "is.workflow.actions.takescreenshot",
      "WFWorkflowActionParameters": {"UUID": u_shot}},
-    {"WFWorkflowActionIdentifier": "is.workflow.actions.extracttextfromimage",
-     "WFWorkflowActionParameters": {"UUID": u_text, "WFImage": att(u_shot, "Screenshot")}},
     {"WFWorkflowActionIdentifier": "com.ios.jizhang.RecordEntryIntent",
      "WFWorkflowActionParameters": {
          "UUID": u_intent,
@@ -32,8 +30,8 @@ actions = [
              "TeamIdentifier": "",
          },
          "ShowWhenRun": False,
-         # 只给 text；kind/category 不给值，运行时弹窗选（先报识别金额）
-         "text": att(u_text, "Text from Image"),
+         # image 预填截屏结果；kind/category 不给值，运行时弹窗选
+         "image": att(u_shot, "Screenshot"),
      }},
     {"WFWorkflowActionIdentifier": "is.workflow.actions.notification",
      "WFWorkflowActionParameters": {
@@ -52,7 +50,7 @@ wf = {
     "WFWorkflowIcon": {"WFWorkflowIconGlyphNumber": 61440,
                        "WFWorkflowIconStartColor": 463140863},
     "WFWorkflowImportQuestions": [],
-    "WFWorkflowInputContentItemClasses": ["WFStringContentItem"],
+    "WFWorkflowInputContentItemClasses": ["WFImageContentItem"],
     "WFWorkflowMinimumClientVersion": 900,
     "WFWorkflowMinimumClientVersionString": "900",
     "WFWorkflowName": "探索记账",

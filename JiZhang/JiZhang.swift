@@ -27,7 +27,7 @@ func stableHash(_ s: String) -> String {
     return String(h)
 }
 
-// MARK: - Parser（快捷指令提取的截屏文本 / OCR 文本共用）
+// MARK: - Parser（App 内 Vision OCR 文本 / URL 文本共用）
 struct Parser {
     static func parse(_ text: String, source: String) -> Entry? {
         let t = text.replacingOccurrences(of: ",", with: "")
@@ -205,18 +205,49 @@ enum RecordCategory: String, AppEnum {
     ]
 }
 
+// App 内 Vision OCR：图片直传，不依赖快捷指令「提取图像中的文本」
+@available(iOS 16.0, *)
+func ocrText(_ data: Data) async -> String {
+    guard let img = UIImage(data: data), let cg = img.cgImage else { return "" }
+    return await withCheckedContinuation { cont in
+        var resumed = false
+        let lock = NSLock()
+        func done(_ t: String) {
+            lock.lock(); defer { lock.unlock() }
+            if !resumed { resumed = true; cont.resume(returning: t) }
+        }
+        let req = VNRecognizeTextRequest { req, _ in
+            let text = (req.results as? [VNRecognizedTextObservation] ?? [])
+                .compactMap { $0.topCandidates(1).first?.string }
+                .joined(separator: "\n")
+            done(text)
+        }
+        req.recognitionLevel = .accurate
+        req.usesLanguageCorrection = true
+        let supported = (try? req.supportedRecognitionLanguages()) ?? []
+        let want = ["zh-Hans", "en-US"].filter { supported.contains($0) }
+        if !want.isEmpty { req.recognitionLanguages = want }
+        DispatchQueue.global(qos: .userInitiated).async {
+            do { try VNImageRequestHandler(cgImage: cg).perform([req]) }
+            catch { done("") }
+        }
+    }
+}
+
 @available(iOS 16.0, *)
 struct RecordEntryIntent: AppIntent {
     static var title: LocalizedStringResource = "探索记账记一笔"
-    static var description = IntentDescription("解析支付截屏文本，后台记账，不打开 App")
+    static var description = IntentDescription("截屏图片直传，App 内识别金额后台记账，不打开 App")
     static var openAppWhenRun: Bool = false
-    @Parameter(title: "支付文本") var text: String
+    // 图片参数由快捷指令截屏动作预填；绝不弹窗让用户输金额
+    @Parameter(title: "支付截屏") var image: IntentFile
     @Parameter(title: "类型") var kind: RecordKind?
     @Parameter(title: "分类") var category: RecordCategory?
     static var parameterSummary: some ParameterSummary {
-        Summary("记一笔 \(\.$text)")
+        Summary("记一笔 \(\.$image)")
     }
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+        let text = await ocrText(image.data)
         guard let parsed = Parser.parse(text, source: "轻敲背面") else {
             let r = "没识别到金额，换个支付成功页再敲一次"
             return .result(value: r, dialog: IntentDialog(stringLiteral: r))
@@ -856,6 +887,11 @@ struct StatsView: View {
 // MARK: - 设置（分组列表：轻敲背面/通知扫描/数据离线/公众号/关于）
 struct MineView: View {
     @EnvironmentObject var s: Store
+    var appVersion: String {
+        let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
+        return "v\(v) (\(b))"
+    }
     @State var copied = false
     @State var importing = false
     @State var importMsg = ""
@@ -887,7 +923,7 @@ struct MineView: View {
                         if !importMsg.isEmpty {
                             Text(importMsg).font(.footnote).foregroundColor(.secondary)
                         }
-                        Text("说明：iOS 15 以上只让导入带签名的快捷指令，点导入时 App 会联网把这个指令文件发去签名服务签一次（只有指令本身，不含你的账单），签好立刻弹出导入。没网或签名失败时，可按下面手动建（iOS 14 备用，会打开 App）：截屏 → 提取图像中的文本 → URL 编码 → 文本「jizhang://add?text=已编码文本」→ 打开 URL；iOS 16+ 手动建：截屏 → 提取图像中的文本 →「探索记账记一笔」→ 显示通知。iOS 14 还可在设置 → 快捷指令里打开「允许不受信任的快捷指令」后导入未签名文件。")
+                        Text("说明：iOS 15 以上只让导入带签名的快捷指令，点导入时 App 会联网把这个指令文件发去签名服务签一次（只有指令本身，不含你的账单），签好立刻弹出导入。没网或签名失败时，可按下面手动建（iOS 14 备用，会打开 App）：截屏 → 提取图像中的文本 → URL 编码 → 文本「jizhang://add?text=已编码文本」→ 打开 URL；iOS 16+ 手动建：截屏 →「探索记账记一笔」（支付截屏选截屏结果，App 内识别）→ 显示通知。iOS 14 还可在设置 → 快捷指令里打开「允许不受信任的快捷指令」后导入未签名文件。")
                             .font(.caption).foregroundColor(.secondary)
                         HStack(spacing: 12) {
                             Button {
@@ -976,7 +1012,7 @@ struct MineView: View {
 
                 groupTitle("关于")
                 VStack(spacing: 0) {
-                    setRow("info.circle.fill", Color.gray, "关于探索记账", "ios探索社出品 · 轻敲背面，账就记好了")
+                    setRow("info.circle.fill", Color.gray, "关于探索记账", "版本 " + appVersion + " · ios探索社出品")
                 }
                 .background(kCard).cornerRadius(22)
             }
