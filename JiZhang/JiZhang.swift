@@ -2,6 +2,7 @@ import SwiftUI
 import Vision
 import UIKit
 import UserNotifications
+import Photos
 
 // MARK: - Model
 struct Entry: Codable, Identifiable {
@@ -725,12 +726,11 @@ struct StatsView: View {
 // MARK: - 我的（轻敲背面一键设置引导 + 公众号二维码）
 struct MineView: View {
     @EnvironmentObject var s: Store
-    @State var amt = ""
-    @State var note = ""
-    @State var income = false
     @State var copied = false
     @State var importing = false
     @State var importMsg = ""
+    @State var qrMsg = ""
+    @State var copiedName = false
     let template = "jizhang://add?text="
     var body: some View {
         ScrollView {
@@ -796,47 +796,39 @@ struct MineView: View {
                             Text("ios探索社").font(.caption).foregroundColor(kBlue)
                         }
                     }
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 8) {
                         Text("微信公众号").font(.caption).foregroundColor(.secondary)
                         Text("ios探索社").font(.title2.bold())
-                        Text("长按识别关注").font(.subheadline).foregroundColor(kBlue)
+                        Text("保存二维码到相册，再去微信扫一扫选相册识别；或复制名字去微信搜一搜。")
+                            .font(.caption).foregroundColor(.secondary)
+                        HStack(spacing: 10) {
+                            Button {
+                                saveQR()
+                            } label: {
+                                Text("保存二维码").font(.subheadline.weight(.semibold))
+                                    .padding(.horizontal, 14).padding(.vertical, 9)
+                                    .background(kBlue).foregroundColor(.white).cornerRadius(20)
+                            }
+                            Button {
+                                UIPasteboard.general.string = "ios探索社"
+                                copiedName = true
+                                qrMsg = "已复制，去微信搜一搜粘贴关注。"
+                            } label: {
+                                Text(copiedName ? "已复制" : "复制 ios探索社")
+                                    .font(.subheadline.weight(.semibold))
+                                    .padding(.horizontal, 14).padding(.vertical, 9)
+                                    .background(kBlue.opacity(0.12)).foregroundColor(kBlue).cornerRadius(20)
+                            }
+                        }
+                        if !qrMsg.isEmpty {
+                            Text(qrMsg).font(.caption).foregroundColor(.secondary)
+                        }
                     }
                     Spacer()
                 }
                 .padding(18).background(kCard).cornerRadius(22)
 
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("手动记一笔（备用）").font(.headline)
-                    HStack {
-                        TextField("金额", text: $amt).keyboardType(.decimalPad)
-                            .textFieldStyle(.roundedBorder)
-                        TextField("备注", text: $note).textFieldStyle(.roundedBorder)
-                    }
-                    HStack {
-                        Text("收入")
-                        Button {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { income.toggle() }
-                        } label: {
-                            ZStack(alignment: income ? .trailing : .leading) {
-                                Capsule().fill(income ? kGreen : Color.gray.opacity(0.35))
-                                    .frame(width: 52, height: 32)
-                                Circle().fill(Color.white).frame(width: 28, height: 28)
-                                    .shadow(color: Color.black.opacity(0.15), radius: 2, y: 1)
-                                    .padding(2)
-                            }
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                        Spacer()
-                        Button("记一笔") {
-                            if let v = Double(amt) {
-                                s.add(Entry(amount: v, note: note.isEmpty ? "手动" : note,
-                                            source: "手动",
-                                            category: note.contains("还款") ? "还款" : "其他",
-                                            date: Date(), hash: UUID().uuidString, isIncome: income))
-                                amt = ""; note = ""
-                            }
-                        }.foregroundColor(kBlue)
-                    }
                     Button("扫描支付通知（巨魔）") { s.scanNotifications() }
                         .foregroundColor(kBlue)
                     if !s.msg.isEmpty { Text(s.msg).font(.footnote).foregroundColor(.secondary) }
@@ -851,6 +843,42 @@ struct MineView: View {
             .padding(.bottom, 96)
         }
         .background(kBG.ignoresSafeArea())
+    }
+
+    // 保存公众号二维码到相册（只申请「添加照片」权限，不读相册）
+    func saveQR() {
+        guard let qr = UIImage(named: "qr") else {
+            qrMsg = "二维码图片没打包进去，复制名字去微信搜吧。"
+            return
+        }
+        // 白底加边距+名字，微信从相册识别更稳
+        let size = CGSize(width: 900, height: 1020)
+        let img = UIGraphicsImageRenderer(size: size).image { ctx in
+            UIColor.white.setFill(); ctx.fill(CGRect(origin: .zero, size: size))
+            qr.draw(in: CGRect(x: 90, y: 60, width: 720, height: 720))
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.boldSystemFont(ofSize: 64),
+                .foregroundColor: UIColor.black]
+            let name = "微信公众号 ios探索社" as NSString
+            let w = name.size(withAttributes: attrs).width
+            name.draw(at: CGPoint(x: (size.width - w) / 2, y: 830), withAttributes: attrs)
+        }
+        PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+            DispatchQueue.main.async {
+                guard status == .authorized || status == .limited else {
+                    qrMsg = "没给相册权限，保存不了。可以复制名字去微信搜一搜，或在设置里允许「添加照片」。"
+                    return
+                }
+                PHPhotoLibrary.shared().performChanges {
+                    PHAssetCreationRequest.creationRequestForAsset(from: img)
+                } completionHandler: { ok, _ in
+                    DispatchQueue.main.async {
+                        qrMsg = ok ? "已保存到相册，去微信扫一扫从相册选这张图关注。"
+                                   : "保存失败，复制名字去微信搜一搜吧。"
+                    }
+                }
+            }
+        }
     }
     // 一键导入：内置未签名指令 -> Shortcuty 签名服务签一次 -> 分享菜单选「快捷指令」导入
     // iOS 15+ 拒绝未签名 .shortcut 且已移除「允许不受信任的快捷指令」开关，必须签名。

@@ -20,6 +20,7 @@ targets:
           - CFBundleURLName: com.ios.jizhang
             CFBundleURLSchemes: [jizhang]
         NSPhotoLibraryUsageDescription: "选择支付截图进行离线识别记账"
+        NSPhotoLibraryAddUsageDescription: "把公众号二维码保存到相册，方便去微信扫码关注"
         CFBundleIconFiles: [icon]
         LSApplicationQueriesSchemes: [shortcuts]
         NSUserNotificationsUsageDescription: "信用卡还款日前一天提醒"
