@@ -266,7 +266,7 @@ struct GlassTabBar: View {
         ("首页", "house.fill"),
         ("账单", "creditcard.fill"),
         ("统计", "chart.bar.fill"),
-        ("我的", "person.fill")
+        ("设置", "gearshape.fill")
     ]
     var body: some View {
         GeometryReader { g in
@@ -472,7 +472,6 @@ struct HomeView: View {
     @EnvironmentObject var s: Store
     @Binding var tab: Int
     var body: some View {
-        let m = sums(s.items, period: 1)
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("探索记账").font(.largeTitle.bold())
@@ -498,7 +497,7 @@ struct HomeView: View {
                 }
                 Text("最近账单").font(.title3.bold())
                 if s.items.isEmpty {
-                    Text("还没有账单。支付后轻敲背面两下，或去「我的」先设置快捷指令。")
+                    Text("还没有账单。支付后轻敲背面两下，或去「设置」先设置快捷指令。")
                         .foregroundColor(.secondary).font(.subheadline)
                 }
                 ForEach(Array(s.items.prefix(10))) { EntryRow(e: $0) }
@@ -514,13 +513,6 @@ struct HomeView: View {
 struct BillsView: View {
     @EnvironmentObject var s: Store
     @State var showPicker = false
-    func daysLeft(_ day: Int) -> Int {
-        let cal = Calendar.current
-        let today = cal.component(.day, from: Date())
-        if day >= today { return day - today }
-        let range = cal.range(of: .day, in: .month, for: Date())?.count ?? 30
-        return range - today + day
-    }
     var body: some View {
         var seenRepay = Set<String>()
         let repays = s.items.filter { $0.isRepay && $0.repayDay != nil }
@@ -723,7 +715,7 @@ struct StatsView: View {
     }
 }
 
-// MARK: - 我的（轻敲背面一键设置引导 + 公众号二维码）
+// MARK: - 设置（分组列表：轻敲背面/通知扫描/数据离线/公众号/关于）
 struct MineView: View {
     @EnvironmentObject var s: Store
     @State var copied = false
@@ -733,38 +725,10 @@ struct MineView: View {
     @State var copiedName = false
     let template = "jizhang://add?text="
     var body: some View {
-        let m = sums(s.items, period: 1)
-        let cal = Calendar.current
-        let dayCount = Set(s.items.map { cal.startOfDay(for: $0.date) }).count
-        var seenRepay = Set<String>()
-        let repays = s.items.filter { $0.isRepay && $0.repayDay != nil }
-            .filter { seenRepay.insert("\($0.note)-\($0.repayDay ?? 0)").inserted }
-            .sorted { daysLeft($0.repayDay ?? 1) < daysLeft($1.repayDay ?? 1) }
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("我的").font(.largeTitle.bold())
+                Text("设置").font(.largeTitle.bold())
                 Text("ios探索社 出品").foregroundColor(.secondary)
-
-                // 顶部：自己的账概览
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("本月支出").foregroundColor(Color.white.opacity(0.75))
-                    Text(money(m.expense)).font(.system(size: 40, weight: .bold)).foregroundColor(.white)
-                    HStack {
-                        Text("本月收入  \(money0(m.income))")
-                            .foregroundColor(Color(red: 0.47, green: 0.9, blue: 0.7))
-                        Spacer()
-                        Text("结余  \(money0(m.balance))")
-                            .foregroundColor(Color(red: 1, green: 0.78, blue: 0.51))
-                    }.font(.subheadline.weight(.medium))
-                }
-                .padding(20).frame(maxWidth: .infinity, alignment: .leading)
-                .background(kDeep).cornerRadius(26)
-
-                HStack(spacing: 12) {
-                    miniStat("累计记账", "\(s.items.count) 笔")
-                    miniStat("记账天数", "\(dayCount) 天")
-                    miniStat("最近还款", repays.first.map { "\($0.note) 还有\(daysLeft($0.repayDay ?? 1))天" } ?? "暂无")
-                }
 
                 // 设置分组
                 groupTitle("记账设置")
@@ -882,21 +846,6 @@ struct MineView: View {
             .padding(.bottom, 96)
         }
         .background(kBG.ignoresSafeArea())
-    }
-    func daysLeft(_ day: Int) -> Int {
-        let cal = Calendar.current
-        let today = cal.component(.day, from: Date())
-        if day >= today { return day - today }
-        let range = cal.range(of: .day, in: .month, for: Date())?.count ?? 30
-        return range - today + day
-    }
-    func miniStat(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.caption).foregroundColor(.secondary)
-            Text(value).font(.subheadline.weight(.semibold)).lineLimit(2)
-        }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(kCard).cornerRadius(18)
     }
     func groupTitle(_ t: String) -> some View {
         Text(t).font(.footnote.weight(.semibold)).foregroundColor(.secondary)
