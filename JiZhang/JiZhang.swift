@@ -60,7 +60,7 @@ struct SplashView:View{ var body:some View{ ZStack{ Color.black.ignoresSafeArea(
  VStack(spacing:14){
   if let p=Bundle.main.path(forResource:"splash",ofType:"png"),let ui=UIImage(contentsOfFile:p){Image(uiImage:ui).resizable().scaledToFit()}
   Text("ios探索社 · 探索记账").foregroundColor(.white).font(.headline)
-  Text("离线自动记账，数据只存本机").foregroundColor(.gray).font(.footnote)
+  Text("轻敲背面，账就记好了").foregroundColor(.gray).font(.footnote)
   if let p=Bundle.main.path(forResource:"qr",ofType:"png"),let ui=UIImage(contentsOfFile:p){Image(uiImage:ui).resizable().scaledToFit().frame(width:110,height:110).background(Color.white).cornerRadius(10)}
   Text("扫码关注公众号 ios探索社").foregroundColor(.gray).font(.caption)
  }.padding() } } }
@@ -83,6 +83,12 @@ struct ContentView:View{
   if !repays.isEmpty{ VStack(alignment:.leading){Text("还款提醒（提前一天）").bold(); ForEach(repays){e in Text("每月\(e.repayDay!)号 · \(e.note)").font(.footnote)} }.frame(maxWidth:.infinity,alignment:.leading).padding().background(Color.orange.opacity(0.12)).cornerRadius(16) }
   if !s.msg.isEmpty{Text(s.msg).foregroundColor(.secondary).font(.footnote)}
   HStack{TextField("金额",text:$amt).keyboardType(.decimalPad);TextField("备注",text:$note);Toggle("收入",isOn:$income).fixedSize();Button("记"){if let v=Double(amt){s.add(Entry(amount:v,note:note.isEmpty ? "手动":note,source:"手动",category:note.contains("还款") ? "还款":"其他",date:Date(),hash:UUID().uuidString,isIncome:income));amt="";note=""}}}
+  VStack(alignment:.leading,spacing:6){Text("轻敲背面自动记账").bold()
+   Text("1. 快捷指令新建：截屏 → 提取图像中的文本 → 打开URL jizhang://add?amount=金额").font(.footnote)
+   Text("2. 设置→辅助功能→触控→轻点背面→轻点两下，选刚建的快捷指令").font(.footnote)
+   Text("3. 支付后轻敲背面两下即可；也可回本App用截屏OCR").font(.footnote)
+   Button("打开快捷指令App"){if let u=URL(string:"shortcuts://"){UIApplication.shared.open(u)}}
+  }.frame(maxWidth:.infinity,alignment:.leading).padding().background(Color.blue.opacity(0.10)).cornerRadius(16)
   HStack{ Button("扫描支付通知"){s.scanNotifications()}; PhotosPicker(selection:$pick,matching:.images){Text("截屏OCR记账")} }.buttonStyle(.borderedProminent)
   Text("背敲截屏后选最新截图OCR；还款截图自动提取还款日。全部离线。").font(.footnote).foregroundColor(.secondary)
   ForEach(s.items){e in HStack{VStack(alignment:.leading){Text(e.note);Text("\(e.source) · \(e.category)\(e.repayDay.map{" · 每月\($0)号"} ?? "") · \(e.date.formatted(date:.abbreviated,time:.shortened))").font(.caption).foregroundColor(.secondary)};Spacer();Text("\(e.isIncome ? "+":"-")¥\(String(format:"%.2f",e.amount))").foregroundColor(e.isRepay ? .gray : e.isIncome ? .green : .primary)}.padding(.vertical,4)}
