@@ -21,6 +21,7 @@ targets:
             CFBundleURLSchemes: [jizhang]
         NSPhotoLibraryUsageDescription: "选择支付截图进行离线识别记账"
         CFBundleIconFiles: [icon]
+        LSApplicationQueriesSchemes: [shortcuts]
         NSUserNotificationsUsageDescription: "信用卡还款日前一天提醒"
     settings:
       base:

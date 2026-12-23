@@ -165,7 +165,7 @@ struct RootView: View {
             ContentView()
             if splash { SplashView().onTapGesture { splash = false } }
         }
-        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { splash = false } }
+        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { splash = false } }
     }
 }
 
@@ -429,10 +429,10 @@ struct BillsView: View {
                             }
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(e.note).font(.headline).lineLimit(1)
-                                Text("每月 \(e.repayDay!) 日还款").foregroundColor(.secondary).font(.subheadline)
+                                Text("每月 \(e.repayDay ?? 0) 日还款").foregroundColor(.secondary).font(.subheadline)
                             }
                         }
-                        Text("还有 \(daysLeft(e.repayDay!)) 天 · 提前1天提醒")
+                        Text("还有 \(daysLeft(e.repayDay ?? 1)) 天 · 提前1天提醒")
                             .font(.footnote.weight(.medium)).foregroundColor(kBlue)
                             .padding(.horizontal, 14).padding(.vertical, 8)
                             .background(kBlue.opacity(0.1)).cornerRadius(16)
@@ -636,8 +636,12 @@ struct MineView: View {
                     step(7, "最后手动绑定：设置 → 辅助功能 → 触控 → 轻点背面 → 轻点两下 → 选「探索记账」。这一步 iOS 不让 App 代劳，必须自己点。")
                     HStack(spacing: 12) {
                         Button {
-                            if let u = URL(string: "shortcuts://create-shortcut") {
-                                UIApplication.shared.open(u)
+                            if let u = URL(string: "shortcuts://create-shortcut"),
+                               UIApplication.shared.canOpenURL(u) {
+                                UIApplication.shared.open(u, options: [:], completionHandler: nil)
+                            } else if let u2 = URL(string: "shortcuts://"),
+                                      UIApplication.shared.canOpenURL(u2) {
+                                UIApplication.shared.open(u2, options: [:], completionHandler: nil)
                             }
                         } label: {
                             Text("打开快捷指令新建").font(.subheadline.weight(.semibold))
@@ -658,10 +662,15 @@ struct MineView: View {
                 .background(Color.white).cornerRadius(22)
 
                 HStack(spacing: 16) {
-                    if let p = Bundle.main.path(forResource: "qr", ofType: "png"),
-                       let ui = UIImage(contentsOfFile: p) {
+                    if let ui = UIImage(named: "qr") {
                         Image(uiImage: ui).resizable().scaledToFit()
                             .frame(width: 104, height: 104).cornerRadius(14)
+                    } else {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 14).fill(kBlue.opacity(0.12))
+                                .frame(width: 104, height: 104)
+                            Text("ios探索社").font(.caption).foregroundColor(kBlue)
+                        }
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         Text("微信公众号").font(.caption).foregroundColor(.secondary)
@@ -678,8 +687,11 @@ struct MineView: View {
                         TextField("金额", text: $amt).keyboardType(.decimalPad)
                             .textFieldStyle(.roundedBorder)
                         TextField("备注", text: $note).textFieldStyle(.roundedBorder)
-                        Toggle("收入", isOn: $income).fixedSize()
-                        Button("记") {
+                    }
+                    HStack {
+                        Toggle("收入", isOn: $income)
+                        Spacer()
+                        Button("记一笔") {
                             if let v = Double(amt) {
                                 s.add(Entry(amount: v, note: note.isEmpty ? "手动" : note,
                                             source: "手动",
