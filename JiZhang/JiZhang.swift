@@ -178,25 +178,25 @@ enum RecordEngine {
 #if canImport(AppIntents)
 // MARK: - AppIntent：不进 App 后台记账，弹窗选消费/收入 + 分类（iOS 16+）
 @available(iOS 16.0, *)
-enum RecordKind: String, AppEnum {
+enum RecognizeKindV2: String, AppEnum {
     case expense = "消费"
     case income = "收入"
     case repay = "还款"
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "类型"
-    static var caseDisplayRepresentations: [RecordKind: DisplayRepresentation] = [
+    static var caseDisplayRepresentations: [RecognizeKindV2: DisplayRepresentation] = [
         .expense: "消费", .income: "收入", .repay: "还款"
     ]
 }
 
 @available(iOS 16.0, *)
-enum RecordCategory: String, AppEnum {
+enum RecognizeCategoryV2: String, AppEnum {
     case food = "餐饮", traffic = "交通", shopping = "购物", housing = "住房"
     case comm = "通讯", medical = "医疗", education = "教育", fun = "娱乐"
     case clothes = "服饰", beauty = "美容", travel = "旅行", pet = "宠物"
     case gift = "人情", transfer = "转账", finance = "理财", salary = "工资"
     case other = "其他"
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "分类"
-    static var caseDisplayRepresentations: [RecordCategory: DisplayRepresentation] = [
+    static var caseDisplayRepresentations: [RecognizeCategoryV2: DisplayRepresentation] = [
         .food: "餐饮", .traffic: "交通", .shopping: "购物", .housing: "住房",
         .comm: "通讯", .medical: "医疗", .education: "教育", .fun: "娱乐",
         .clothes: "服饰", .beauty: "美容", .travel: "旅行", .pet: "宠物",
@@ -235,16 +235,18 @@ func ocrText(_ data: Data) async -> String {
 }
 
 @available(iOS 16.0, *)
-struct RecordEntryIntent: AppIntent {
-    static var title: LocalizedStringResource = "探索记账记一笔"
+struct RecognizeEntryIntentV2: AppIntent {
+    static var title: LocalizedStringResource = "探索记账识别"
     static var description = IntentDescription("截屏图片直传，App 内识别金额后台记账，不打开 App")
     static var openAppWhenRun: Bool = false
-    // 图片参数由快捷指令截屏动作预填；绝不弹窗让用户输金额
+    // 图片参数由快捷指令截屏动作预填；绝不弹窗让用户输金额。
+    // kind/category 为可选隐藏参数（不进 parameterSummary，快捷指令里只显示 image），
+    // iOS 16 执行时靠 needsValueError 弹窗选；requestChoice 要 iOS 26，她的 16.0.3 用不了。
     @Parameter(title: "支付截屏") var image: IntentFile
-    @Parameter(title: "类型") var kind: RecordKind?
-    @Parameter(title: "分类") var category: RecordCategory?
+    @Parameter(title: "类型") var kind: RecognizeKindV2?
+    @Parameter(title: "分类") var category: RecognizeCategoryV2?
     static var parameterSummary: some ParameterSummary {
-        Summary("记一笔 \(\.$image)")
+        Summary("识别 \(\.$image)")
     }
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         let text = await ocrText(image.data)
@@ -270,9 +272,9 @@ struct RecordEntryIntent: AppIntent {
 @available(iOS 16.0, *)
 struct JiZhangShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
-        AppShortcut(intent: RecordEntryIntent(),
+        AppShortcut(intent: RecognizeEntryIntentV2(),
                     phrases: ["用 \(.applicationName) 记一笔"],
-                    shortTitle: "探索记账记一笔",
+                    shortTitle: "探索记账识别",
                     systemImageName: "book.fill")
     }
 }
@@ -923,7 +925,7 @@ struct MineView: View {
                         if !importMsg.isEmpty {
                             Text(importMsg).font(.footnote).foregroundColor(.secondary)
                         }
-                        Text("说明：iOS 15 以上只让导入带签名的快捷指令，点导入时 App 会联网把这个指令文件发去签名服务签一次（只有指令本身，不含你的账单），签好立刻弹出导入。没网或签名失败时，可按下面手动建（iOS 14 备用，会打开 App）：截屏 → 提取图像中的文本 → URL 编码 → 文本「jizhang://add?text=已编码文本」→ 打开 URL；iOS 16+ 手动建：截屏 →「探索记账记一笔」（支付截屏选截屏结果，App 内识别）→ 显示通知。iOS 14 还可在设置 → 快捷指令里打开「允许不受信任的快捷指令」后导入未签名文件。")
+                        Text("说明：iOS 15 以上只让导入带签名的快捷指令，点导入时 App 会联网把这个指令文件发去签名服务签一次（只有指令本身，不含你的账单），签好立刻弹出导入。没网或签名失败时，可按下面手动建（iOS 14 备用，会打开 App）：截屏 → 提取图像中的文本 → URL 编码 → 文本「jizhang://add?text=已编码文本」→ 打开 URL；iOS 16+ 手动建：截屏 →「探索记账识别」（支付截屏选截屏结果，App 内识别）→ 显示通知。iOS 14 还可在设置 → 快捷指令里打开「允许不受信任的快捷指令」后导入未签名文件。")
                             .font(.caption).foregroundColor(.secondary)
                         HStack(spacing: 12) {
                             Button {

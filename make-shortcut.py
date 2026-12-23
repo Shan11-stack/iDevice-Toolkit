@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""生成探索记账快捷指令 v1.1（图片直传）：
-截屏 -> 探索记账记一笔(AppIntent image=截屏, App内Vision OCR, 弹窗只选消费/收入/还款+分类)
+"""生成探索记账快捷指令 v1.2（图片直传）：
+截屏 -> 探索记账识别(AppIntent image=截屏, App内Vision OCR, 弹窗只选消费/收入/还款+分类)
      -> 显示通知(记账成功)
 不走快捷指令「提取图像中的文本」，不弹窗输金额。
 """
@@ -20,11 +20,11 @@ u_shot, u_intent, u_note = U(), U(), U()
 actions = [
     {"WFWorkflowActionIdentifier": "is.workflow.actions.takescreenshot",
      "WFWorkflowActionParameters": {"UUID": u_shot}},
-    {"WFWorkflowActionIdentifier": "com.ios.jizhang.RecordEntryIntent",
+    {"WFWorkflowActionIdentifier": "com.ios.jizhang.RecognizeEntryIntentV2",
      "WFWorkflowActionParameters": {
          "UUID": u_intent,
          "AppIntentDescriptor": {
-             "AppIntentIdentifier": "RecordEntryIntent",
+             "AppIntentIdentifier": "RecognizeEntryIntentV2",
              "BundleIdentifier": "com.ios.jizhang",
              "Name": "探索记账",
              "TeamIdentifier": "",
@@ -37,7 +37,7 @@ actions = [
      "WFWorkflowActionParameters": {
          "UUID": u_note,
          "WFNotificationActionTitle": "探索记账",
-         "WFNotificationActionBody": token_string(u_intent, "探索记账记一笔"),
+         "WFNotificationActionBody": token_string(u_intent, "探索记账识别"),
          "WFNotificationActionSound": True,
      }},
 ]

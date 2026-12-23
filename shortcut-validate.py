@@ -21,7 +21,7 @@ for i, a in enumerate(acts):
 # 链完整性: 截屏->AppIntent image 预填, kind/category 留空弹窗, 无 text/金额参数, 通知有正文
 keys = [set(a["WFWorkflowActionParameters"]) for a in acts]
 assert acts[0]["WFWorkflowActionIdentifier"] == "is.workflow.actions.takescreenshot"
-assert acts[1]["WFWorkflowActionIdentifier"] == "com.ios.jizhang.RecordEntryIntent"
+assert acts[1]["WFWorkflowActionIdentifier"] == "com.ios.jizhang.RecognizeEntryIntentV2"
 assert "image" in keys[1] and "text" not in keys[1], "AppIntent 应只预填 image"
 assert "kind" not in keys[1] and "category" not in keys[1], "kind/category 应留空弹窗"
 assert not any("extracttext" in a["WFWorkflowActionIdentifier"] for a in acts), "不应再有提取文本动作"
