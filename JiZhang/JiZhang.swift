@@ -205,7 +205,16 @@ let kBlue = Color(red: 0.04, green: 0.43, blue: 0.94)
 let kDeep = Color(red: 0.04, green: 0.16, blue: 0.36)
 let kOrange = Color(red: 1.0, green: 0.58, blue: 0.0)
 let kGreen = Color(red: 0.0, green: 0.72, blue: 0.45)
-let kBG = Color(red: 0.965, green: 0.973, blue: 0.988)
+// 跟随系统深色/浅色动态色
+let kBG = Color(UIColor { $0.userInterfaceStyle == .dark
+    ? UIColor(red: 0.05, green: 0.07, blue: 0.11, alpha: 1)
+    : UIColor(red: 0.965, green: 0.973, blue: 0.988, alpha: 1) })
+let kCard = Color(UIColor { $0.userInterfaceStyle == .dark
+    ? UIColor(red: 0.11, green: 0.14, blue: 0.20, alpha: 1)
+    : UIColor.white })
+let kGlass = Color(UIColor { $0.userInterfaceStyle == .dark
+    ? UIColor(white: 0.25, alpha: 0.55)
+    : UIColor(white: 1.0, alpha: 0.78) })
 
 func money(_ v: Double) -> String { "¥" + String(format: "%.2f", v) }
 func money0(_ v: Double) -> String { "¥" + String(format: "%.0f", v) }
@@ -326,7 +335,7 @@ struct GlassCapsule: ViewModifier {
         } else {
             // iOS 14 仿玻璃：半透明白 + 高光描边 + 阴影
             content
-                .background(Capsule().fill(Color.white.opacity(0.82)))
+                .background(Capsule().fill(kGlass))
                 .overlay(Capsule().stroke(Color.white.opacity(0.9), lineWidth: 1))
                 .shadow(color: Color.black.opacity(0.10), radius: 10, y: 4)
         }
@@ -442,7 +451,7 @@ struct EntryRow: View {
                 .foregroundColor(e.isRepay ? .gray : e.isIncome ? kGreen : .primary)
         }
         .padding(14)
-        .background(Color.white).cornerRadius(18)
+        .background(kCard).cornerRadius(18)
     }
 }
 
@@ -531,7 +540,7 @@ struct BillsView: View {
                             .background(kBlue.opacity(0.1)).cornerRadius(16)
                     }
                     .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.white).cornerRadius(22)
+                    .background(kCard).cornerRadius(22)
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     Text("轻敲背面添加还款日").font(.title3.bold())
@@ -541,7 +550,7 @@ struct BillsView: View {
                         .font(.footnote).foregroundColor(.secondary)
                 }
                 .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.white).cornerRadius(22)
+                .background(kCard).cornerRadius(22)
                 Text("全部账单").font(.title3.bold())
                 ForEach(s.items) { EntryRow(e: $0) }
             }
@@ -658,7 +667,7 @@ struct StatsView: View {
                     }
                     .frame(height: 200, alignment: .bottom)
                 }
-                .padding(18).background(Color.white).cornerRadius(22)
+                .padding(18).background(kCard).cornerRadius(22)
                 VStack(alignment: .leading, spacing: 14) {
                     Text("花在哪了").font(.headline)
                     if byCat.isEmpty { Text("暂无消费数据").foregroundColor(.secondary).font(.subheadline) }
@@ -685,7 +694,7 @@ struct StatsView: View {
                         }
                     }
                 }
-                .padding(18).background(Color.white).cornerRadius(22)
+                .padding(18).background(kCard).cornerRadius(22)
             }
             .padding(18)
             .padding(.bottom, 96)
@@ -698,7 +707,7 @@ struct StatsView: View {
             Text(money(v)).font(.subheadline.bold()).foregroundColor(c).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 14)
-        .background(Color.white).cornerRadius(18)
+        .background(kCard).cornerRadius(18)
     }
 }
 
@@ -752,7 +761,7 @@ struct MineView: View {
                     }
                 }
                 .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.white).cornerRadius(22)
+                .background(kCard).cornerRadius(22)
 
                 HStack(spacing: 16) {
                     if let ui = UIImage(named: "qr") {
@@ -772,7 +781,7 @@ struct MineView: View {
                     }
                     Spacer()
                 }
-                .padding(18).background(Color.white).cornerRadius(22)
+                .padding(18).background(kCard).cornerRadius(22)
 
                 VStack(alignment: .leading, spacing: 12) {
                     Text("手动记一笔（备用）").font(.headline)
@@ -811,7 +820,7 @@ struct MineView: View {
                     if !s.msg.isEmpty { Text(s.msg).font(.footnote).foregroundColor(.secondary) }
                 }
                 .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.white).cornerRadius(22)
+                .background(kCard).cornerRadius(22)
 
                 row("数据只存手机 · 全离线 · 无广告")
                 row("关于探索记账 · ios探索社")
@@ -837,7 +846,7 @@ struct MineView: View {
             Spacer()
             Text("›").foregroundColor(.secondary)
         }
-        .padding(18).background(Color.white).cornerRadius(18)
+        .padding(18).background(kCard).cornerRadius(18)
     }
 }
 
