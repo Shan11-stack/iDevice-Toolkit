@@ -91,8 +91,9 @@ struct Parser {
         let cat = isRepay ? "还款"
             : (income && (matched == "工资" || t.contains("工资"))) ? "工资"
             : (matched ?? "其他")
-        let line = (isRepay ? platform : nil) ?? t.split(separator: "\n").map(String.init)
-            .first { $0.count > 1 && $0.count < 40 && Double($0) == nil } ?? src
+        let firstLine: String? = t.split(separator: "\n").map(String.init)
+            .first { $0.count > 1 && $0.count < 40 && Double($0) == nil }
+        let line: String = (isRepay ? platform : nil) ?? firstLine ?? src
         return Entry(amount: a, note: line, source: src, category: cat, date: Date(),
                      hash: stableHash(t + String(a)), isIncome: income, repayDay: repayDay)
     }
