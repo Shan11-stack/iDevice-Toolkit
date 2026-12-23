@@ -441,6 +441,14 @@ func sums(_ items: [Entry], period: Int) -> Sums {
                 income: f.filter { $0.isIncome }.reduce(0) { $0 + $1.amount })
 }
 
+func daysLeft(_ day: Int) -> Int {
+    let cal = Calendar.current
+    let today = cal.component(.day, from: Date())
+    if day >= today { return day - today }
+    let range = cal.range(of: .day, in: .month, for: Date())?.count ?? 30
+    return range - today + day
+}
+
 struct EntryRow: View {
     let e: Entry
     var body: some View {
@@ -472,6 +480,7 @@ struct HomeView: View {
     @EnvironmentObject var s: Store
     @Binding var tab: Int
     var body: some View {
+        let m = sums(s.items, period: 1)
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("探索记账").font(.largeTitle.bold())
@@ -513,10 +522,12 @@ struct HomeView: View {
 struct BillsView: View {
     @EnvironmentObject var s: Store
     @State var showPicker = false
+    var repays: [Entry] {
+        var seen = Set<String>()
+        return s.items.filter { $0.isRepay && $0.repayDay != nil }
+            .filter { seen.insert("\($0.note)-\($0.repayDay ?? 0)").inserted }
+    }
     var body: some View {
-        var seenRepay = Set<String>()
-        let repays = s.items.filter { $0.isRepay && $0.repayDay != nil }
-            .filter { seenRepay.insert("\($0.note)-\($0.repayDay ?? 0)").inserted }
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("账单").font(.largeTitle.bold())
