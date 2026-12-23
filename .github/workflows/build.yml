@@ -1,11 +1,14 @@
 name: build-jizhang
 on: [push, workflow_dispatch]
+concurrency:
+  group: jizhang-build
+  cancel-in-progress: true
 jobs:
   build:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-15]
+        os: [macos-15]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
