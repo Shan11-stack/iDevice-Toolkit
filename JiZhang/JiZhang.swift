@@ -50,13 +50,29 @@ struct Parser {
             : t.contains("支付宝") ? "支付宝"
             : (t.contains("信用卡") || t.contains("银行")) ? "信用卡/银行" : source
         let income = !isRepay && (t.contains("收款") || t.contains("到账") || t.contains("收入") || t.contains("工资"))
+        // 18 类：顺序越靠前越优先（具体场景先于泛词）
         let catMap: [(String, [String])] = [
-            ("餐饮", ["餐", "饭", "外卖", "咖啡", "奶茶"]),
-            ("交通", ["打车", "地铁", "公交", "加油", "停车"]),
-            ("购物", ["淘宝", "京东", "拼多多", "超市", "商场"]),
-            ("缴费", ["电费", "水费", "话费", "燃气"])
+            ("工资", ["工资", "薪资", "薪酬", "奖金", "绩效"]),
+            ("转账", ["转账", "转给", "汇款", "转入", "转出"]),
+            ("理财", ["理财", "基金", "股票", "证券", "余额宝", "零钱通", "定期", "收益", "申购", "赎回"]),
+            ("人情", ["红包", "礼金", "份子", "随礼", "礼物", "孝敬", "请客"]),
+            ("医疗", ["医院", "药店", "药房", "诊所", "挂号", "医保", "体检", "牙科", "眼科", "买药"]),
+            ("教育", ["学费", "培训", "课程", "书店", "教材", "考试", "报名费", "幼儿园", "学校", "补习", "文具"]),
+            ("宠物", ["宠物", "猫粮", "狗粮", "猫砂", "兽医", "宠物医院", "寄养"]),
+            ("旅行", ["机票", "酒店", "民宿", "景点", "门票", "旅游", "旅行", "高铁票", "火车票", "携程", "飞猪", "去哪儿"]),
+            ("美容", ["美容", "美发", "理发", "美甲", "化妆品", "护肤", "口红", "香水", "面膜", "spa", "SPA"]),
+            ("服饰", ["服装", "衣服", "鞋", "包包", "优衣库", "zara", "ZARA", "耐克", "阿迪达斯", "李宁", "安踏", "帽子", "围巾"]),
+            ("娱乐", ["电影", "游戏", "充值", "会员", "视频会员", "音乐", "ktv", "KTV", "剧本杀", "演唱会", "直播", "打赏", "网吧", "健身", "游泳"]),
+            ("住房", ["房租", "租金", "物业", "水费", "电费", "燃气", "暖气", "房贷", "装修", "家具", "家电", "保洁", "搬家"]),
+            ("通讯", ["话费", "流量", "宽带", "手机费", "中国移动", "中国联通", "中国电信", "充值话费"]),
+            ("餐饮", ["餐", "饭", "外卖", "咖啡", "奶茶", "美团", "饿了么", "肯德基", "麦当劳", "星巴克", "瑞幸", "火锅", "烧烤", "小吃", "面包", "水果", "买菜", "菜市场", "食堂", "酒吧"]),
+            ("交通", ["打车", "地铁", "公交", "加油", "停车", "滴滴", "高德", "共享单车", "高速", "过路费", "洗车", "保养", "车险", "火车", "高铁"]),
+            ("购物", ["淘宝", "京东", "拼多多", "超市", "商场", "天猫", "唯品会", "小红书", "抖音商城", "便利店", "日用品", "纸巾", "洗发水"])
         ]
-        let cat = isRepay ? "还款" : (catMap.first { $0.1.contains { t.contains($0) } }?.0 ?? "其他")
+        let matched = catMap.first { $0.1.contains { t.contains($0) } }?.0
+        let cat = isRepay ? "还款"
+            : (income && (matched == "工资" || t.contains("工资"))) ? "工资"
+            : (matched ?? "其他")
         let line = t.split(separator: "\n").map(String.init)
             .first { $0.count > 1 && $0.count < 40 && Double($0) == nil } ?? src
         return Entry(amount: a, note: line, source: src, category: cat, date: Date(),
@@ -257,31 +273,35 @@ struct GlassCapsule: ViewModifier {
     }
 }
 
-// 分类图标：SF Symbols 线性图标 + 浅色圆底
-func categoryIcon(_ e: Entry) -> (String, Color) {
-    if e.isIncome && (e.category == "其他" || e.category == "工资" || e.note.contains("工资")) {
-        return ("banknotes.fill", kGreen)
-    }
-    switch e.category {
-    case "餐饮": return ("fork.knife", kOrange)
-    case "交通": return ("car.fill", kBlue)
-    case "购物": return ("bag.fill", .purple)
-    case "缴费": return ("bolt.fill", .teal)
-    case "还款": return ("creditcard.fill", .gray)
-    case "工资", "收入": return ("banknotes.fill", kGreen)
-    default: return e.isIncome ? ("banknotes.fill", kGreen) : ("square.grid.2x2.fill", .gray)
-    }
-}
+// 分类图标：18 类 SF Symbols 线性图标 + 浅色圆底
 func categoryIconByName(_ name: String) -> (String, Color) {
     switch name {
     case "餐饮": return ("fork.knife", kOrange)
     case "交通": return ("car.fill", kBlue)
     case "购物": return ("bag.fill", .purple)
-    case "缴费": return ("bolt.fill", .teal)
-    case "还款": return ("creditcard.fill", .gray)
+    case "住房": return ("house.fill", Color(red: 0.62, green: 0.42, blue: 0.25))
+    case "通讯": return ("antenna.radiowaves.left.and.right", .teal)
+    case "医疗": return ("cross.case.fill", .red)
+    case "教育": return ("graduationcap.fill", .indigo)
+    case "娱乐": return ("gamecontroller.fill", .pink)
+    case "服饰": return ("tshirt.fill", Color(red: 0.85, green: 0.45, blue: 0.65))
+    case "美容": return ("sparkles", Color(red: 0.95, green: 0.45, blue: 0.75))
+    case "旅行": return ("airplane", Color(red: 0.0, green: 0.65, blue: 0.75))
+    case "宠物": return ("pawprint.fill", Color(red: 0.55, green: 0.38, blue: 0.22))
+    case "人情": return ("gift.fill", Color(red: 0.9, green: 0.3, blue: 0.3))
+    case "转账": return ("arrow.left.arrow.right.circle.fill", kBlue)
+    case "理财": return ("chart.line.uptrend.xyaxis", Color(red: 0.1, green: 0.6, blue: 0.35))
     case "工资", "收入": return ("banknotes.fill", kGreen)
-    default: return ("square.grid.2x2.fill", .gray)
+    case "还款": return ("creditcard.fill", .gray)
+    case "缴费": return ("bolt.fill", .teal) // 旧数据兼容
+    default: return ("square.grid.2x2.fill", .gray) // 其他
     }
+}
+func categoryIcon(_ e: Entry) -> (String, Color) {
+    if e.isIncome && (e.category == "其他" || e.note.contains("工资")) {
+        return ("banknotes.fill", kGreen)
+    }
+    return categoryIconByName(e.category)
 }
 
 // 期间汇总
