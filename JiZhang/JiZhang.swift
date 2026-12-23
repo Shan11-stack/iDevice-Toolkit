@@ -27,11 +27,30 @@ func stableHash(_ s: String) -> String {
 struct Parser {
     static func parse(_ text: String, source: String) -> Entry? {
         let t = text.replacingOccurrences(of: ",", with: "")
+        // 还款平台：前20借贷/月付 + 各银行信用卡，按平台分开提醒
+        let platforms = ["抖音月付", "微信分付", "花呗", "借呗", "京东白条", "京东金条",
+                         "美团月付", "美团借钱", "微粒贷", "度小满", "360借条", "安逸花",
+                         "马上消费金融", "招联好期贷", "平安普惠", "拍拍贷", "宜人贷",
+                         "好分期", "任性付", "携程借去花",
+                         "招商银行", "工商银行", "建设银行", "农业银行", "中国银行",
+                         "交通银行", "平安银行", "浦发银行", "兴业银行", "民生银行",
+                         "光大银行", "中信银行", "华夏银行", "广发银行", "邮储银行",
+                         "招行", "工行", "建行", "农行", "中行", "交行"]
+        let platform = platforms.first { t.contains($0) }
         var repayDay: Int?
-        if let r = try? NSRegularExpression(pattern: "(?:还款日|每月)[^0-9]{0,6}([0-9]{1,2})\\s*[日号]"),
-           let m = r.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), m.numberOfRanges > 1,
-           let rr = Range(m.range(at: 1), in: t) { repayDay = Int(t[rr]) }
-        let isRepay = t.contains("还款") || t.contains("账单日") || repayDay != nil
+        let dayPatterns = ["(?:还款日|最后还款|每月|账单日)[^0-9]{0,8}([0-9]{1,2})\\s*[日号]",
+                           "[0-9]{1,2}月([0-9]{1,2})[日号][^\\n]{0,8}(?:还款|应还|待还)",
+                           "(?:还款|应还|待还)[^0-9]{0,8}[0-9]{1,2}月([0-9]{1,2})[日号]"]
+        for dp in dayPatterns {
+            if let r = try? NSRegularExpression(pattern: dp),
+               let m = r.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), m.numberOfRanges > 1,
+               let rr = Range(m.range(at: 1), in: t), let d = Int(t[rr]), (1...31).contains(d) {
+                repayDay = d; break
+            }
+        }
+        let isRepay = t.contains("还款") || t.contains("账单日") || t.contains("应还")
+            || t.contains("待还") || repayDay != nil
+            || (platform != nil && (t.contains("账单") || t.contains("额度") || t.contains("分期")))
         let patterns = [
             "(?:¥|￥|CNY|人民币)\\s*([0-9]+(?:\\.[0-9]{1,2})?)",
             "(?:支付|付款|消费|支出|扣款|金额|应还|还款|收款|到账)[^0-9]{0,12}([0-9]+(?:\\.[0-9]{1,2})?)\\s*元?",
@@ -45,9 +64,9 @@ struct Parser {
         }
         if amt == nil && isRepay { amt = 0 } // 还款金额不重要，只记还款日
         guard let a = amt, a >= 0, a < 1000000 else { return nil }
-        let src = t.contains("微信") ? "微信支付"
+        let src = (isRepay ? platform : nil) ?? (t.contains("微信") ? "微信支付"
             : t.contains("支付宝") ? "支付宝"
-            : (t.contains("信用卡") || t.contains("银行")) ? "信用卡/银行" : source
+            : (t.contains("信用卡") || t.contains("银行")) ? "信用卡/银行" : source)
         let income = !isRepay && (t.contains("收款") || t.contains("到账") || t.contains("收入") || t.contains("工资"))
         // 18 类：顺序越靠前越优先（具体场景先于泛词）
         let catMap: [(String, [String])] = [
@@ -72,7 +91,7 @@ struct Parser {
         let cat = isRepay ? "还款"
             : (income && (matched == "工资" || t.contains("工资"))) ? "工资"
             : (matched ?? "其他")
-        let line = t.split(separator: "\n").map(String.init)
+        let line = (isRepay ? platform : nil) ?? t.split(separator: "\n").map(String.init)
             .first { $0.count > 1 && $0.count < 40 && Double($0) == nil } ?? src
         return Entry(amount: a, note: line, source: src, category: cat, date: Date(),
                      hash: stableHash(t + String(a)), isIncome: income, repayDay: repayDay)
@@ -442,13 +461,15 @@ struct BillsView: View {
         return range - today + day
     }
     var body: some View {
+        var seenRepay = Set<String>()
         let repays = s.items.filter { $0.isRepay && $0.repayDay != nil }
+            .filter { seenRepay.insert("\($0.note)-\($0.repayDay ?? 0)").inserted }
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("账单").font(.largeTitle.bold())
-                Text("信用卡还款提醒").foregroundColor(.secondary)
+                Text("还款提醒 · 各平台分开记").foregroundColor(.secondary)
                 if repays.isEmpty {
-                    Text("还没有还款提醒。打开银行账单页轻敲背面，自动认出每月哪天还款。")
+                    Text("还没有还款提醒。打开花呗/白条/月付/银行账单页轻敲背面，自动认出平台和每月哪天还款。")
                         .foregroundColor(.secondary).font(.subheadline)
                 }
                 ForEach(repays) { e in
@@ -474,7 +495,7 @@ struct BillsView: View {
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     Text("轻敲背面添加还款日").font(.title3.bold())
-                    Text("打开银行账单页，轻敲背面两下，同一快捷指令自动认出每月哪天还款。还款不计入消费统计，提前一天提醒。")
+                    Text("打开花呗、借呗、白条、月付、分付或银行账单页，轻敲背面两下，自动认出平台和还款日，各平台分开提醒。还款不计入消费统计，提前一天提醒。")
                         .foregroundColor(.secondary).font(.subheadline)
                     Button("备用：手动选截屏") { showPicker = true }
                         .font(.footnote).foregroundColor(.secondary)
