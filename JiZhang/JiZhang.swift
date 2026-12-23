@@ -300,7 +300,7 @@ struct BillsView: View {
                 Text("账单").font(.largeTitle.bold())
                 Text("信用卡还款提醒").foregroundColor(.secondary)
                 if repays.isEmpty {
-                    Text("还没有还款提醒。把银行账单截屏选进来，自动认出每月哪天还款。")
+                    Text("还没有还款提醒。打开银行账单页轻敲背面，自动认出每月哪天还款。")
                         .foregroundColor(.secondary).font(.subheadline)
                 }
                 ForEach(repays) { e in
@@ -324,13 +324,12 @@ struct BillsView: View {
                     .background(Color.white).cornerRadius(22)
                 }
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("截屏添加还款日").font(.title3.bold())
-                    Text("把银行账单截屏发进来，自动认出每月哪天还款。还款不计入消费统计。")
+                    Text("轻敲背面添加还款日").font(.title3.bold())
+                    Text("打开银行账单页，轻敲背面两下，同一快捷指令自动认出每月哪天还款。还款不计入消费统计，提前一天提醒。")
                         .foregroundColor(.secondary).font(.subheadline)
                     PhotosPicker(selection: $pick, matching: .images) {
-                        Text("选择截屏").font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 20).padding(.vertical, 11)
-                            .background(kBlue).foregroundColor(.white).cornerRadius(22)
+                        Text("备用：手动选截屏").font(.footnote)
+                            .foregroundColor(.secondary)
                     }
                 }
                 .padding(18).frame(maxWidth: .infinity, alignment: .leading)
