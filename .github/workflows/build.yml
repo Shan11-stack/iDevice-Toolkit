@@ -2,7 +2,7 @@ name: build-jizhang
 on: [push, workflow_dispatch]
 jobs:
   build:
-    strategy: {fail-fast: false, matrix: {os: [macos-15-intel, macos-14, macos-15]}}
+    strategy: {fail-fast: false, matrix: {os: [macos-15-intel, macos-14, macos-15, macos-26, macos-15-intel]}}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
