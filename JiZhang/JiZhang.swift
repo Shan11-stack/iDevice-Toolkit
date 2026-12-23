@@ -733,75 +733,118 @@ struct MineView: View {
     @State var copiedName = false
     let template = "jizhang://add?text="
     var body: some View {
+        let m = sums(s.items, period: 1)
+        let cal = Calendar.current
+        let dayCount = Set(s.items.map { cal.startOfDay(for: $0.date) }).count
+        var seenRepay = Set<String>()
+        let repays = s.items.filter { $0.isRepay && $0.repayDay != nil }
+            .filter { seenRepay.insert("\($0.note)-\($0.repayDay ?? 0)").inserted }
+            .sorted { daysLeft($0.repayDay ?? 1) < daysLeft($1.repayDay ?? 1) }
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 18) {
                 Text("我的").font(.largeTitle.bold())
                 Text("ios探索社 出品").foregroundColor(.secondary)
 
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("轻敲背面设置").font(.title3.bold())
-                    Text("截屏只在内存里看一眼，不存相册。点下面一键导入现成快捷指令，不用自己拼动作。")
-                        .font(.subheadline).foregroundColor(.secondary)
-                    step(1, "点「一键导入快捷指令」，弹出分享菜单后选「快捷指令」")
-                    step(2, "在快捷指令里点「添加快捷指令」")
-                    step(3, "最后绑定：设置 → 辅助功能 → 触控 → 轻点背面 → 轻点两下 → 选「探索记账」。这一步 iOS 不让 App 代劳，必须自己点。")
-                    Button {
-                        importShortcut()
-                    } label: {
-                        Text(importing ? "正在准备…" : "一键导入快捷指令").font(.headline)
-                            .frame(maxWidth: .infinity).padding(.vertical, 14)
-                            .background(kBlue).foregroundColor(.white).cornerRadius(24)
-                    }
-                    .disabled(importing)
-                    if !importMsg.isEmpty {
-                        Text(importMsg).font(.footnote).foregroundColor(.secondary)
-                    }
-                    Text("说明：iOS 15 以上只让导入带签名的快捷指令，点导入时 App 会联网把这个指令文件发去签名服务签一次（只有指令本身，不含你的账单），签好立刻弹出导入。没网或签名失败时，可按下面手动建：截屏 → 提取图像中的文本 → URL 编码 → 文本「jizhang://add?text=已编码文本」→ 打开 URL。iOS 14 还可在设置 → 快捷指令里打开「允许不受信任的快捷指令」后导入未签名文件。")
-                        .font(.caption).foregroundColor(.secondary)
-                    HStack(spacing: 12) {
+                // 顶部：自己的账概览
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("本月支出").foregroundColor(Color.white.opacity(0.75))
+                    Text(money(m.expense)).font(.system(size: 40, weight: .bold)).foregroundColor(.white)
+                    HStack {
+                        Text("本月收入  \(money0(m.income))")
+                            .foregroundColor(Color(red: 0.47, green: 0.9, blue: 0.7))
+                        Spacer()
+                        Text("结余  \(money0(m.balance))")
+                            .foregroundColor(Color(red: 1, green: 0.78, blue: 0.51))
+                    }.font(.subheadline.weight(.medium))
+                }
+                .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+                .background(kDeep).cornerRadius(26)
+
+                HStack(spacing: 12) {
+                    miniStat("累计记账", "\(s.items.count) 笔")
+                    miniStat("记账天数", "\(dayCount) 天")
+                    miniStat("最近还款", repays.first.map { "\($0.note) 还有\(daysLeft($0.repayDay ?? 1))天" } ?? "暂无")
+                }
+
+                // 设置分组
+                groupTitle("记账设置")
+                VStack(alignment: .leading, spacing: 0) {
+                    setRow("hand.tap.fill", kBlue, "轻敲背面", "截屏只看一眼，不存相册")
+                    VStack(alignment: .leading, spacing: 12) {
+                        step(1, "点「一键导入快捷指令」，弹出分享菜单后选「快捷指令」")
+                        step(2, "在快捷指令里点「添加快捷指令」")
+                        step(3, "最后绑定：设置 → 辅助功能 → 触控 → 轻点背面 → 轻点两下 → 选「探索记账」。这一步 iOS 不让 App 代劳，必须自己点。")
                         Button {
-                            if let u = URL(string: "shortcuts://create-shortcut"),
-                               UIApplication.shared.canOpenURL(u) {
-                                UIApplication.shared.open(u, options: [:], completionHandler: nil)
-                            } else if let u2 = URL(string: "shortcuts://"),
-                                      UIApplication.shared.canOpenURL(u2) {
-                                UIApplication.shared.open(u2, options: [:], completionHandler: nil)
+                            importShortcut()
+                        } label: {
+                            Text(importing ? "正在准备…" : "一键导入快捷指令").font(.headline)
+                                .frame(maxWidth: .infinity).padding(.vertical, 14)
+                                .background(kBlue).foregroundColor(.white).cornerRadius(24)
+                        }
+                        .disabled(importing)
+                        if !importMsg.isEmpty {
+                            Text(importMsg).font(.footnote).foregroundColor(.secondary)
+                        }
+                        Text("说明：iOS 15 以上只让导入带签名的快捷指令，点导入时 App 会联网把这个指令文件发去签名服务签一次（只有指令本身，不含你的账单），签好立刻弹出导入。没网或签名失败时，可按下面手动建：截屏 → 提取图像中的文本 → URL 编码 → 文本「jizhang://add?text=已编码文本」→ 打开 URL。iOS 14 还可在设置 → 快捷指令里打开「允许不受信任的快捷指令」后导入未签名文件。")
+                            .font(.caption).foregroundColor(.secondary)
+                        HStack(spacing: 12) {
+                            Button {
+                                if let u = URL(string: "shortcuts://create-shortcut"),
+                                   UIApplication.shared.canOpenURL(u) {
+                                    UIApplication.shared.open(u, options: [:], completionHandler: nil)
+                                } else if let u2 = URL(string: "shortcuts://"),
+                                          UIApplication.shared.canOpenURL(u2) {
+                                    UIApplication.shared.open(u2, options: [:], completionHandler: nil)
+                                }
+                            } label: {
+                                Text("手动新建（备用）").font(.subheadline.weight(.semibold))
+                                    .padding(.horizontal, 16).padding(.vertical, 11)
+                                    .background(kBlue.opacity(0.12)).foregroundColor(kBlue).cornerRadius(22)
                             }
-                        } label: {
-                            Text("手动新建（备用）").font(.subheadline.weight(.semibold))
-                                .padding(.horizontal, 16).padding(.vertical, 11)
-                                .background(kBlue.opacity(0.12)).foregroundColor(kBlue).cornerRadius(22)
+                            Button {
+                                UIPasteboard.general.string = template
+                                copied = true
+                            } label: {
+                                Text(copied ? "已复制" : "复制链接前缀").font(.subheadline.weight(.semibold))
+                                    .padding(.horizontal, 16).padding(.vertical, 11)
+                                    .background(kBlue.opacity(0.12)).foregroundColor(kBlue).cornerRadius(22)
+                            }
                         }
-                        Button {
-                            UIPasteboard.general.string = template
-                            copied = true
-                        } label: {
-                            Text(copied ? "已复制" : "复制链接前缀").font(.subheadline.weight(.semibold))
-                                .padding(.horizontal, 16).padding(.vertical, 11)
-                                .background(kBlue.opacity(0.12)).foregroundColor(kBlue).cornerRadius(22)
-                        }
+                    }
+                    .padding(.horizontal, 16).padding(.bottom, 16)
+                    Divider().padding(.leading, 64)
+                    Button { s.scanNotifications() } label: {
+                        setRow("bell.fill", kOrange, "支付通知扫描", "巨魔版读支付通知自动记账")
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    if !s.msg.isEmpty {
+                        Text(s.msg).font(.footnote).foregroundColor(.secondary)
+                            .padding(.horizontal, 16).padding(.bottom, 14)
                     }
                 }
-                .padding(18).frame(maxWidth: .infinity, alignment: .leading)
                 .background(kCard).cornerRadius(22)
 
-                HStack(spacing: 16) {
-                    if let ui = UIImage(named: "qr") {
-                        Image(uiImage: ui).resizable().scaledToFit()
-                            .frame(width: 104, height: 104).cornerRadius(14)
-                    } else {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 14).fill(kBlue.opacity(0.12))
-                                .frame(width: 104, height: 104)
-                            Text("ios探索社").font(.caption).foregroundColor(kBlue)
+                groupTitle("数据")
+                VStack(spacing: 0) {
+                    setRow("lock.fill", kGreen, "数据与离线", "数据只存手机 · 全离线 · 无广告")
+                }
+                .background(kCard).cornerRadius(22)
+
+                groupTitle("公众号")
+                VStack(alignment: .leading, spacing: 0) {
+                    setRow("qrcode", kBlue, "公众号 ios探索社", "保存二维码去微信扫，或复制名字搜一搜")
+                    HStack(alignment: .top, spacing: 16) {
+                        if let ui = UIImage(named: "qr") {
+                            Image(uiImage: ui).resizable().scaledToFit()
+                                .frame(width: 104, height: 104).cornerRadius(14)
+                        } else {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 14).fill(kBlue.opacity(0.12))
+                                    .frame(width: 104, height: 104)
+                                Text("ios探索社").font(.caption).foregroundColor(kBlue)
+                            }
                         }
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("微信公众号").font(.caption).foregroundColor(.secondary)
-                        Text("ios探索社").font(.title2.bold())
-                        Text("保存二维码到相册，再去微信扫一扫选相册识别；或复制名字去微信搜一搜。")
-                            .font(.caption).foregroundColor(.secondary)
-                        HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 10) {
                             Button {
                                 saveQR()
                             } label: {
@@ -819,30 +862,63 @@ struct MineView: View {
                                     .padding(.horizontal, 14).padding(.vertical, 9)
                                     .background(kBlue.opacity(0.12)).foregroundColor(kBlue).cornerRadius(20)
                             }
+                            if !qrMsg.isEmpty {
+                                Text(qrMsg).font(.caption).foregroundColor(.secondary)
+                            }
                         }
-                        if !qrMsg.isEmpty {
-                            Text(qrMsg).font(.caption).foregroundColor(.secondary)
-                        }
+                        Spacer()
                     }
-                    Spacer()
+                    .padding(.horizontal, 16).padding(.bottom, 16)
                 }
-                .padding(18).background(kCard).cornerRadius(22)
-
-                VStack(alignment: .leading, spacing: 12) {
-                    Button("扫描支付通知（巨魔）") { s.scanNotifications() }
-                        .foregroundColor(kBlue)
-                    if !s.msg.isEmpty { Text(s.msg).font(.footnote).foregroundColor(.secondary) }
-                }
-                .padding(18).frame(maxWidth: .infinity, alignment: .leading)
                 .background(kCard).cornerRadius(22)
 
-                row("数据只存手机 · 全离线 · 无广告")
-                row("关于探索记账 · ios探索社")
+                groupTitle("关于")
+                VStack(spacing: 0) {
+                    setRow("info.circle.fill", Color.gray, "关于探索记账", "ios探索社出品 · 轻敲背面，账就记好了")
+                }
+                .background(kCard).cornerRadius(22)
             }
             .padding(18)
             .padding(.bottom, 96)
         }
         .background(kBG.ignoresSafeArea())
+    }
+    func daysLeft(_ day: Int) -> Int {
+        let cal = Calendar.current
+        let today = cal.component(.day, from: Date())
+        if day >= today { return day - today }
+        let range = cal.range(of: .day, in: .month, for: Date())?.count ?? 30
+        return range - today + day
+    }
+    func miniStat(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.caption).foregroundColor(.secondary)
+            Text(value).font(.subheadline.weight(.semibold)).lineLimit(2)
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .background(kCard).cornerRadius(18)
+    }
+    func groupTitle(_ t: String) -> some View {
+        Text(t).font(.footnote.weight(.semibold)).foregroundColor(.secondary)
+            .padding(.leading, 6).padding(.top, 4)
+    }
+    func setRow(_ icon: String, _ color: Color, _ title: String, _ subtitle: String) -> some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 9).fill(color).frame(width: 36, height: 36)
+                Image(systemName: safeSymbol(icon))
+                    .font(.system(size: 18, weight: .semibold)).foregroundColor(.white)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.body).foregroundColor(.primary)
+                Text(subtitle).font(.caption).foregroundColor(.secondary).lineLimit(2)
+            }
+            Spacer()
+            Image(systemName: safeSymbol("chevron.right"))
+                .font(.system(size: 14, weight: .semibold)).foregroundColor(Color.gray.opacity(0.6))
+        }
+        .padding(.horizontal, 16).padding(.vertical, 13)
+        .contentShape(Rectangle())
     }
 
     // 保存公众号二维码到相册（只申请「添加照片」权限，不读相册）
@@ -940,14 +1016,6 @@ struct MineView: View {
             Text(t).font(.subheadline)
             Spacer()
         }
-    }
-    func row(_ t: String) -> some View {
-        HStack {
-            Text(t)
-            Spacer()
-            Text("›").foregroundColor(.secondary)
-        }
-        .padding(18).background(kCard).cornerRadius(18)
     }
 }
 
