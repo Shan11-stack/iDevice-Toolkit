@@ -317,22 +317,22 @@ struct GlassCapsule: ViewModifier {
 // 分类图标：18 类 SF Symbols 线性图标 + 浅色圆底
 func categoryIconByName(_ name: String) -> (String, Color) {
     switch name {
-    case "餐饮": return ("fork.knife", kOrange)
+    case "餐饮": return ("cup.and.saucer.fill", kOrange)
     case "交通": return ("car.fill", kBlue)
     case "购物": return ("bag.fill", .purple)
     case "住房": return ("house.fill", Color(red: 0.62, green: 0.42, blue: 0.25))
-    case "通讯": return ("antenna.radiowaves.left.and.right", Color(red: 0.0, green: 0.65, blue: 0.65))
-    case "医疗": return ("cross.case.fill", .red)
-    case "教育": return ("graduationcap.fill", Color(red: 0.35, green: 0.34, blue: 0.84))
+    case "通讯": return ("phone.fill", Color(red: 0.0, green: 0.65, blue: 0.65))
+    case "医疗": return ("plus.circle.fill", .red)
+    case "教育": return ("book.fill", Color(red: 0.35, green: 0.34, blue: 0.84))
     case "娱乐": return ("gamecontroller.fill", Color(red: 1.0, green: 0.2, blue: 0.6))
-    case "服饰": return ("tshirt.fill", Color(red: 0.85, green: 0.45, blue: 0.65))
-    case "美容": return ("sparkles", Color(red: 0.95, green: 0.45, blue: 0.75))
+    case "服饰": return ("tag.fill", Color(red: 0.85, green: 0.45, blue: 0.65))
+    case "美容": return ("scissors", Color(red: 0.95, green: 0.45, blue: 0.75))
     case "旅行": return ("airplane", Color(red: 0.0, green: 0.65, blue: 0.75))
-    case "宠物": return ("pawprint.fill", Color(red: 0.55, green: 0.38, blue: 0.22))
+    case "宠物": return ("heart.fill", Color(red: 0.55, green: 0.38, blue: 0.22))
     case "人情": return ("gift.fill", Color(red: 0.9, green: 0.3, blue: 0.3))
-    case "转账": return ("arrow.left.arrow.right.circle.fill", kBlue)
-    case "理财": return ("chart.line.uptrend.xyaxis", Color(red: 0.1, green: 0.6, blue: 0.35))
-    case "工资", "收入": return ("banknotes.fill", kGreen)
+    case "转账": return ("arrow.right.circle.fill", kBlue)
+    case "理财": return ("chart.bar.fill", Color(red: 0.1, green: 0.6, blue: 0.35))
+    case "工资", "收入": return ("banknote.fill", kGreen)
     case "还款": return ("creditcard.fill", .gray)
     case "缴费": return ("bolt.fill", Color(red: 0.0, green: 0.65, blue: 0.65)) // 旧数据兼容
     default: return ("square.grid.2x2.fill", .gray) // 其他
@@ -340,7 +340,7 @@ func categoryIconByName(_ name: String) -> (String, Color) {
 }
 func categoryIcon(_ e: Entry) -> (String, Color) {
     if e.isIncome && (e.category == "其他" || e.note.contains("工资")) {
-        return ("banknotes.fill", kGreen)
+        return ("banknote.fill", kGreen)
     }
     return categoryIconByName(e.category)
 }
@@ -721,7 +721,19 @@ struct MineView: View {
                         TextField("备注", text: $note).textFieldStyle(.roundedBorder)
                     }
                     HStack {
-                        Toggle("收入", isOn: $income)
+                        Text("收入")
+                        Button {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { income.toggle() }
+                        } label: {
+                            ZStack(alignment: income ? .trailing : .leading) {
+                                Capsule().fill(income ? kGreen : Color.gray.opacity(0.35))
+                                    .frame(width: 52, height: 32)
+                                Circle().fill(Color.white).frame(width: 28, height: 28)
+                                    .shadow(color: Color.black.opacity(0.15), radius: 2, y: 1)
+                                    .padding(2)
+                            }
+                        }
+                        .buttonStyle(PlainButtonStyle())
                         Spacer()
                         Button("记一笔") {
                             if let v = Double(amt) {
