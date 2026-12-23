@@ -1,8 +1,5 @@
 name: build-jizhang
 on: [push, workflow_dispatch]
-concurrency:
-  group: jizhang-build
-  cancel-in-progress: true
 jobs:
   build:
     strategy:
