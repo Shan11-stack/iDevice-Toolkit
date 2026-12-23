@@ -719,6 +719,8 @@ struct MineView: View {
     @State var note = ""
     @State var income = false
     @State var copied = false
+    @State var importing = false
+    @State var importMsg = ""
     let template = "jizhang://add?text="
     var body: some View {
         ScrollView {
@@ -728,15 +730,24 @@ struct MineView: View {
 
                 VStack(alignment: .leading, spacing: 12) {
                     Text("轻敲背面设置").font(.title3.bold())
-                    Text("截屏只在内存里看一眼，不存相册。按下面建一次快捷指令，以后支付完轻敲背面两下就记好了。")
+                    Text("截屏只在内存里看一眼，不存相册。点下面一键导入现成快捷指令，不用自己拼动作。")
                         .font(.subheadline).foregroundColor(.secondary)
-                    step(1, "打开「快捷指令」→ 右上角 + 新建指令，名字叫「探索记账」")
-                    step(2, "添加动作「截屏」")
-                    step(3, "添加动作「提取图像中的文本」（输入选上一步的截屏）")
-                    step(4, "添加动作「URL 编码」（输入选提取到的文本）")
-                    step(5, "添加动作「文本」，内容填：jizhang://add?text= 后面插入上一步的「已编码文本」变量")
-                    step(6, "添加动作「打开 URL」，输入选上一步的文本")
-                    step(7, "最后手动绑定：设置 → 辅助功能 → 触控 → 轻点背面 → 轻点两下 → 选「探索记账」。这一步 iOS 不让 App 代劳，必须自己点。")
+                    step(1, "点「一键导入快捷指令」，弹出分享菜单后选「快捷指令」")
+                    step(2, "在快捷指令里点「添加快捷指令」")
+                    step(3, "最后绑定：设置 → 辅助功能 → 触控 → 轻点背面 → 轻点两下 → 选「探索记账」。这一步 iOS 不让 App 代劳，必须自己点。")
+                    Button {
+                        importShortcut()
+                    } label: {
+                        Text(importing ? "正在准备…" : "一键导入快捷指令").font(.headline)
+                            .frame(maxWidth: .infinity).padding(.vertical, 14)
+                            .background(kBlue).foregroundColor(.white).cornerRadius(24)
+                    }
+                    .disabled(importing)
+                    if !importMsg.isEmpty {
+                        Text(importMsg).font(.footnote).foregroundColor(.secondary)
+                    }
+                    Text("说明：iOS 15 以上只让导入带签名的快捷指令，点导入时 App 会联网把这个指令文件发去签名服务签一次（只有指令本身，不含你的账单），签好立刻弹出导入。没网或签名失败时，可按下面手动建：截屏 → 提取图像中的文本 → URL 编码 → 文本「jizhang://add?text=已编码文本」→ 打开 URL。iOS 14 还可在设置 → 快捷指令里打开「允许不受信任的快捷指令」后导入未签名文件。")
+                        .font(.caption).foregroundColor(.secondary)
                     HStack(spacing: 12) {
                         Button {
                             if let u = URL(string: "shortcuts://create-shortcut"),
@@ -747,9 +758,9 @@ struct MineView: View {
                                 UIApplication.shared.open(u2, options: [:], completionHandler: nil)
                             }
                         } label: {
-                            Text("打开快捷指令新建").font(.subheadline.weight(.semibold))
+                            Text("手动新建（备用）").font(.subheadline.weight(.semibold))
                                 .padding(.horizontal, 16).padding(.vertical, 11)
-                                .background(kBlue).foregroundColor(.white).cornerRadius(22)
+                                .background(kBlue.opacity(0.12)).foregroundColor(kBlue).cornerRadius(22)
                         }
                         Button {
                             UIPasteboard.general.string = template
@@ -830,6 +841,57 @@ struct MineView: View {
             .padding(.bottom, 96)
         }
         .background(kBG.ignoresSafeArea())
+    }
+    // 一键导入：内置未签名指令 -> Shortcuty 签名服务签一次 -> 分享菜单选「快捷指令」导入
+    // iOS 15+ 拒绝未签名 .shortcut 且已移除「允许不受信任的快捷指令」开关，必须签名。
+    func importShortcut() {
+        guard !importing else { return }
+        guard let path = Bundle.main.path(forResource: "unsigned", ofType: "shortcut"),
+              let raw = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
+            importMsg = "指令文件没打包进去，请用下面手动新建。"
+            return
+        }
+        importing = true
+        importMsg = "正在签名，稍等几秒…"
+        let boundary = "JiZhangBoundary\(UUID().uuidString)"
+        var body = Data()
+        body.append("--\(boundary)\r\n".data(using: .utf8)!)
+        body.append("Content-Disposition: form-data; name=\"file\"; filename=\"探索记账.shortcut\"\r\n".data(using: .utf8)!)
+        body.append("Content-Type: application/octet-stream\r\n\r\n".data(using: .utf8)!)
+        body.append(raw)
+        body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+        var req = URLRequest(url: URL(string: "https://sign.shortcuty.app/api/v1/sign")!)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 60
+        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        req.httpBody = body
+        URLSession.shared.dataTask(with: req) { data, resp, err in
+            DispatchQueue.main.async {
+                importing = false
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                guard err == nil, code == 200, let data = data,
+                      data.count > 4, data.prefix(4) == Data("AEA1".utf8) else {
+                    // 签名失败兜底：分享未签名文件（iOS 14 允许不受信任时可导入）
+                    importMsg = "签名没成功（检查网络再试）。已弹出未签名文件，iOS 14 打开「允许不受信任的快捷指令」可导入；iOS 15 以上请联网重试或手动新建。"
+                    shareFile(raw)
+                    return
+                }
+                importMsg = "签好了，在分享菜单里选「快捷指令」，再点「添加快捷指令」。"
+                shareFile(data)
+            }
+        }.resume()
+    }
+    func shareFile(_ data: Data) {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("探索记账.shortcut")
+        try? data.write(to: url)
+        let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        if let root = UIApplication.shared.windows.first(where: { $0.isKeyWindow })?.rootViewController {
+            var top = root
+            while let presented = top.presentedViewController { top = presented }
+            vc.popoverPresentationController?.sourceView = top.view
+            vc.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 1, height: 1)
+            top.present(vc, animated: true, completion: nil)
+        }
     }
     func step(_ n: Int, _ t: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
