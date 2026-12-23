@@ -2,7 +2,8 @@ name: build-jizhang
 on: [push, workflow_dispatch]
 jobs:
   build:
-    runs-on: macos-15-intel
+    strategy: {fail-fast: false, matrix: {os: [macos-15-intel, macos-14, macos-15]}}
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen ldid || brew install xcodegen
