@@ -3,6 +3,7 @@ import Vision
 import UIKit
 import UserNotifications
 import Photos
+import ImageIO
 #if canImport(AppIntents)
 import AppIntents
 #endif
@@ -59,7 +60,12 @@ struct Parser {
             // 优先交易金额（页顶可能是当日总额，如微信支付页 ¥164 总额 vs ¥12 本笔）
             "(?:使用[^\\n]{0,8}支付|支付金额|付款金额|实付金额|实付款|交易金额)[^0-9¥￥]{0,6}(?:¥|￥)?\\s*([0-9]+(?:\\.[0-9]{1,2})?)",
             "(?:¥|￥|CNY|人民币)\\s*([0-9]+(?:\\.[0-9]{1,2})?)",
-            "(?:支付|付款|消费|支出|扣款|金额|应还|还款|收款|到账)[^0-9]{0,12}([0-9]+(?:\\.[0-9]{1,2})?)\\s*元?",
+            // 微信账单详情页大金额是独立一行「-6.00」，无 ¥ 无「元」（OCR 负号可能是 −/–/—）
+            "(?:^|[\\n\\s])[-−–—+]\\s*([0-9]{1,6}\\.[0-9]{2})(?![0-9])",
+            // 独立一行的两位小数金额
+            "(?:^|\\n)\\s*([0-9]{1,6}\\.[0-9]{2})\\s*(?:\\n|$)",
+            // 关键词后金额；排除日期时间（支付时间 2026年… 不能抓年份）
+            "(?:支付|付款|消费|支出|扣款|金额|应还|还款|收款|到账)[^0-9\\n]{0,12}([0-9]+(?:\\.[0-9]{1,2})?)\\s*元?(?![0-9]*\\s*[年月日号:：])",
             "([0-9]+\\.[0-9]{2})\\s*元"
         ]
         var amt: Double?
@@ -75,7 +81,8 @@ struct Parser {
             : (t.contains("信用卡") || t.contains("银行")) ? "信用卡/银行" : source)
         // 收支判断：明确付款语境优先支出（「对方已收款」是对方收到钱，不是我收入）
         let expenseWords = ["支付成功", "使用零钱支付", "付款成功", "对方已收款", "已付款",
-                            "支付完成", "付款完成", "扣款成功", "消费成功"]
+                            "支付完成", "付款完成", "扣款成功", "消费成功",
+                            "扫二维码付款", "二维码付款", "付款-给", "付款给"]
         let incomeWords = ["收款成功", "已收款到账", "收款到账", "到账", "工资", "红包到账",
                            "入账", "转入成功", "收到转账", "收入到账", "你已收款",
                            "资金已存入", "已存入零钱", "退款成功", "已退回", "提现到账"]
@@ -114,6 +121,15 @@ struct Parser {
 }
 
 
+// 识别失败时把 OCR 文本前段带回通知，方便定位是 OCR 空还是 Parser 没抓到
+func ocrFailMessage(_ text: String) -> String {
+    let flat = text.split(whereSeparator: { $0 == "\n" || $0 == "\r" })
+        .map { $0.trimmingCharacters(in: .whitespaces) }
+        .filter { !$0.isEmpty }.joined(separator: " ")
+    if flat.isEmpty { return "没识别到金额（识别文本为空），换个支付成功页再敲一次" }
+    return "没识别到金额。识别到：\(String(flat.prefix(80)))"
+}
+
 // MARK: - 后台记账引擎（AppIntent / URL / App 内共用，文件为唯一数据源）
 enum RecordEngine {
     static var file: URL {
@@ -139,7 +155,7 @@ enum RecordEngine {
         }
         text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, var e = Parser.parse(text, source: source) else {
-            return "没识别到金额，换个支付成功页再敲一次"
+            return ocrFailMessage(text)
         }
         if let kind = kind {
             if kind == "还款" { e.category = "还款"; e.isIncome = false }
@@ -207,9 +223,9 @@ enum RecognizeCategoryV2: String, AppEnum {
 
 // App 内 Vision OCR：图片直传，不依赖快捷指令「提取图像中的文本」
 @available(iOS 16.0, *)
-func ocrText(_ data: Data) async -> String {
-    guard let img = UIImage(data: data), let cg = img.cgImage else { return "" }
-    return await withCheckedContinuation { cont in
+func ocrOnce(cg: CGImage, orientation: CGImagePropertyOrientation,
+             level: VNRequestTextRecognitionLevel, correction: Bool) async -> String {
+    await withCheckedContinuation { cont in
         var resumed = false
         let lock = NSLock()
         func done(_ t: String) {
@@ -222,16 +238,40 @@ func ocrText(_ data: Data) async -> String {
                 .joined(separator: "\n")
             done(text)
         }
-        req.recognitionLevel = .accurate
-        req.usesLanguageCorrection = true
+        req.recognitionLevel = level
+        req.usesLanguageCorrection = correction
+        req.minimumTextHeight = 0.008
+        req.customWords = ["支付成功", "扫二维码付款", "便利店", "零钱", "付款成功"]
         let supported = (try? req.supportedRecognitionLanguages()) ?? []
         let want = ["zh-Hans", "en-US"].filter { supported.contains($0) }
         if !want.isEmpty { req.recognitionLanguages = want }
         DispatchQueue.global(qos: .userInitiated).async {
-            do { try VNImageRequestHandler(cgImage: cg).perform([req]) }
+            do { try VNImageRequestHandler(cgImage: cg, orientation: orientation).perform([req]) }
             catch { done("") }
         }
     }
+}
+
+@available(iOS 16.0, *)
+func ocrText(_ data: Data) async -> String {
+    var cg: CGImage?
+    var orientation: CGImagePropertyOrientation = .up
+    if let img = UIImage(data: data) {
+        cg = img.cgImage
+        orientation = CGImagePropertyOrientation(img.imageOrientation)
+    }
+    if cg == nil, let src = CGImageSourceCreateWithData(data as CFData, nil) {
+        cg = CGImageSourceCreateImageAtIndex(src, 0, nil)
+    }
+    guard let cgImage = cg else { return "" }
+    let first = await ocrOnce(cg: cgImage, orientation: orientation,
+                              level: .accurate, correction: true)
+    if Parser.parse(first, source: "轻敲背面") != nil { return first }
+    // 兜底再跑一遍：关语言纠正（大金额 -6.00 有时被纠正掉），取能解析的那份
+    let second = await ocrOnce(cg: cgImage, orientation: orientation,
+                               level: .accurate, correction: false)
+    if Parser.parse(second, source: "轻敲背面") != nil { return second }
+    return first.isEmpty ? second : first
 }
 
 @available(iOS 16.0, *)
@@ -251,7 +291,7 @@ struct RecognizeEntryIntentV2: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         let text = await ocrText(image.data)
         guard let parsed = Parser.parse(text, source: "轻敲背面") else {
-            let r = "没识别到金额，换个支付成功页再敲一次"
+            let r = ocrFailMessage(text)
             return .result(value: r, dialog: IntentDialog(stringLiteral: r))
         }
         // 弹窗确认：先报识别金额，再选消费/收入、选分类（还款跳过分类）
