@@ -779,6 +779,7 @@ struct EditEntryView: View {
     @EnvironmentObject var s: Store
     @Environment(\.presentationMode) var pm
     let entry: Entry
+    var isNew = false
     @State var amountText: String
     @State var kind: Int // 0消费 1收入 2还款
     @State var category: String
@@ -845,6 +846,17 @@ struct EditEntryView: View {
                             Button { repayDay = min(31, repayDay + 1) } label: { Image(systemName: "plus.circle.fill").font(.title3) }
                         }.padding(14).background(kCard).cornerRadius(16)
                         Text("还款不计入消费统计，提前一天提醒。").font(.footnote).foregroundColor(.secondary)
+                        Text("平台 / 银行（点选改名，备注里可加尾号）").font(.subheadline).foregroundColor(.secondary)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 10) {
+                            ForEach(kPlatforms, id: \.self) { name in
+                                Button { note = name } label: {
+                                    Text(name).font(.caption.weight(.medium)).lineLimit(1)
+                                        .foregroundColor(note == name ? .white : .primary)
+                                        .frame(maxWidth: .infinity).padding(.vertical, 9)
+                                        .background(note == name ? kBlue : kCard).cornerRadius(14)
+                                }
+                            }
+                        }
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         Text("备注").font(.subheadline).foregroundColor(.secondary)
@@ -863,21 +875,23 @@ struct EditEntryView: View {
                         e.repayDay = kind == 2 ? repayDay : nil
                         e.note = note
                         e.date = date
-                        s.update(e)
+                        if isNew { s.items.insert(e, at: 0); s.items.sort { $0.date > $1.date }; s.save(); s.msg = "已记 \(money(e.amount)) · \(e.category)"; if let d = e.repayDay, e.isRepay { s.scheduleRepay(day: d, note: e.note) } } else { s.update(e) }
                         pm.wrappedValue.dismiss()
                     } label: {
                         Text("保存").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
                             .background(kOrange).foregroundColor(.white).cornerRadius(16)
                     }
+                    if !isNew {
                     Button { confirmDelete = true } label: {
                         Text("删除这笔账单").font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity).padding(.vertical, 14)
                             .background(Color.red.opacity(0.12)).foregroundColor(.red).cornerRadius(16)
                     }
+                    }
                 }.padding(18)
             }
             .background(kBG.ignoresSafeArea())
-            .navigationBarTitle("编辑账单", displayMode: .inline)
+            .navigationBarTitle(isNew ? "记一笔" : "编辑账单", displayMode: .inline)
             .navigationBarItems(leading: Button("取消") { pm.wrappedValue.dismiss() })
             .alert(isPresented: $confirmDelete) {
                 Alert(title: Text("删除这笔账单？"), message: Text("删了就找不回来了。"),
@@ -896,6 +910,7 @@ struct AddRepayView: View {
     @Environment(\.presentationMode) var pm
     @State var platform = "花呗"
     @State var custom = ""
+    @State var remark = ""
     @State var day = 9
     var body: some View {
         NavigationView {
@@ -920,6 +935,8 @@ struct AddRepayView: View {
                         TextField("填银行或平台名字", text: $custom)
                             .padding(14).background(kCard).cornerRadius(16)
                     }
+                    TextField("备注（选填，如尾号1234）", text: $remark)
+                        .padding(14).background(kCard).cornerRadius(16)
                     HStack {
                         Text("每月还款日").font(.subheadline)
                         Spacer()
@@ -930,7 +947,8 @@ struct AddRepayView: View {
                     Text("提前 1 天提醒，还款金额不用填，不计入消费统计。")
                         .font(.footnote).foregroundColor(.secondary)
                     Button {
-                        let name = platform == "其他信用卡" && !custom.isEmpty ? custom : platform
+                        var name = platform == "其他信用卡" && !custom.isEmpty ? custom : platform
+                        if !remark.isEmpty { name += " " + remark }
                         s.add(Entry(amount: 0, note: name, source: "手动添加", category: "还款",
                                     date: Date(), hash: UUID().uuidString, repayDay: day))
                         pm.wrappedValue.dismiss()
@@ -1054,6 +1072,7 @@ struct HomeView: View {
     @Binding var tab: Int
     @State var editing: Entry?
     @State var showVoice = false
+    @State var showAdd = false
     var body: some View {
         let m = sums(s.items, period: 1)
         ScrollView {
@@ -1104,6 +1123,17 @@ struct HomeView: View {
         .background(kBG.ignoresSafeArea())
         .sheet(item: $editing) { EditEntryView(entry: $0).environmentObject(s) }
         .sheet(isPresented: $showVoice) { VoiceView().environmentObject(s) }
+        .sheet(isPresented: $showAdd) {
+            EditEntryView(entry: Entry(amount: 0, note: "", source: "手动记账", category: "餐饮", date: Date(), hash: UUID().uuidString), isNew: true).environmentObject(s)
+        }
+        .overlay(
+            Button { showAdd = true } label: {
+                Image(systemName: "plus").font(.system(size: 26, weight: .bold)).foregroundColor(.white)
+                    .frame(width: 60, height: 60).background(kOrange).clipShape(Circle())
+                    .shadow(color: Color.black.opacity(0.25), radius: 8, y: 4)
+            }.padding(.trailing, 20).padding(.bottom, 110),
+            alignment: .bottomTrailing
+        )
     }
 }
 
