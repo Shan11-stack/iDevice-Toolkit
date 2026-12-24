@@ -809,8 +809,9 @@ struct EditEntryView: View {
     @State var date: Date
     @State var repayDay: Int
     @State var confirmDelete = false
-    init(entry: Entry) {
+    init(entry: Entry, isNew: Bool = false) {
         self.entry = entry
+        self.isNew = isNew
         _amountText = State(initialValue: String(format: "%.2f", entry.amount))
         _kind = State(initialValue: entry.isRepay ? 2 : (entry.isIncome ? 1 : 0))
         _category = State(initialValue: kCategories.contains(entry.category) ? entry.category : "其他")
@@ -1428,7 +1429,6 @@ struct StatsView: View {
                     }
                 }
                 .padding(18).background(kCard).cornerRadius(22)
-            }
 
                 // 预算提醒
                 VStack(alignment: .leading, spacing: 10) {
