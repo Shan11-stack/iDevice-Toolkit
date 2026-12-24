@@ -113,7 +113,7 @@ struct Parser {
             : (income && (matched == "工资" || t.contains("工资"))) ? "工资"
             : (matched ?? "其他")
         let firstLine: String? = t.split(separator: "\n").map(String.init)
-            .first { $0.count > 1 && $0.count < 40 && Double($0) == nil }
+            .first { $0.count > 1 && $0.count < 40 && Double($0) == nil && !$0.contains("¥") && !$0.contains("￥") }
         let line: String = (isRepay ? platform : nil) ?? firstLine ?? src
         return Entry(amount: a, note: line, source: src, category: cat, date: Date(),
                      hash: stableHash(t + String(a)), isIncome: income, repayDay: repayDay)
@@ -125,17 +125,31 @@ extension Parser {
     // 快捷指令侧提取文本正则抓的数字候选（# 分隔）兜底：
     // App 内 OCR 没抓到金额时，用候选里第一个两位小数金额 + OCR 文本判分类/收支
     static func parseWithPrices(_ text: String, prices: String?, source: String) -> Entry? {
-        if let e = parse(text, source: source) { return e }
-        guard let prices = prices, !prices.isEmpty else { return nil }
         var cands: [Double] = []
-        for part in prices.split(separator: "#") {
-            let clean = String(part).replacingOccurrences(of: ",", with: "")
-            if let v = Double(clean), v > 0, v < 100000 { cands.append(v) }
+        var decimals: [Double] = []
+        if let prices = prices, !prices.isEmpty {
+            for part in prices.split(separator: "#") {
+                let clean = String(part).replacingOccurrences(of: ",", with: "")
+                if let v = Double(clean), v > 0, v < 100000 {
+                    cands.append(v)
+                    // 带小数点才是金额样（11.00 小数部分为零也不能排除）；
+                    // 状态栏 5G/电量90/网速是整数串，天然不在 decimals 里
+                    if clean.contains(".") { decimals.append(v) }
+                }
+            }
         }
-        var amt: Double? = nil
-        for v in cands where v != floor(v) { amt = v; break }
-        if amt == nil { amt = cands.first }
-        guard let amt = amt else { return nil }
+        if var e = parse(text, source: source) {
+            // App OCR 把 ¥11.00 读成 ¥56.00 时，56 不在指令候选里而 11.00 在：
+            // OCR 金额不在候选中且有小数候选，改用候选（优先与 OCR 金额同为 .00 的最大字金额候选取最后一个小数）
+            if !decimals.isEmpty && !decimals.contains(where: { abs($0 - e.amount) < 0.005 }) && e.category != "还款" {
+                if let fix = decimals.last {
+                    e.amount = fix
+                    e.hash = stableHash(text + String(fix))
+                }
+            }
+            return e
+        }
+        guard let amt = decimals.last ?? cands.first else { return nil }
         return parse(text + "\n¥" + String(format: "%.2f", amt), source: source)
     }
 }
@@ -252,10 +266,23 @@ func ocrOnce(cg: CGImage, orientation: CGImagePropertyOrientation,
             if !resumed { resumed = true; cont.resume(returning: t) }
         }
         let req = VNRecognizeTextRequest { req, _ in
-            let text = (req.results as? [VNRecognizedTextObservation] ?? [])
-                .compactMap { $0.topCandidates(1).first?.string }
-                .joined(separator: "\n")
-            done(text)
+            // Vision 坐标原点左下：maxY>0.93 是状态栏（5G/电量/网速），整行丢弃
+            let obs = (req.results as? [VNRecognizedTextObservation] ?? [])
+                .filter { $0.boundingBox.maxY < 0.93 }
+            var lines = obs.compactMap { $0.topCandidates(1).first?.string }
+            // 框高最大的金额行 = 页面大金额，提到最前让 Parser 先抓它
+            var best: (h: CGFloat, amt: String)? = nil
+            for o in obs {
+                guard let str = o.topCandidates(1).first?.string else { continue }
+                if let r = try? NSRegularExpression(pattern: "(?:¥|￥)?\\s*([0-9]{1,6}\\.[0-9]{2})"),
+                   let m = r.firstMatch(in: str, range: NSRange(str.startIndex..., in: str)),
+                   let rr = Range(m.range(at: 1), in: str) {
+                    let h = o.boundingBox.height
+                    if best == nil || h > best!.h { best = (h, String(str[rr])) }
+                }
+            }
+            if let b = best { lines.insert("¥" + b.amt, at: 0) }
+            done(lines.joined(separator: "\n"))
         }
         req.recognitionLevel = level
         req.usesLanguageCorrection = correction
@@ -420,13 +447,22 @@ final class Store: ObservableObject {
 }
 
 struct RootView: View {
+    @EnvironmentObject var s: Store
+    @Environment(\.scenePhase) var scenePhase
     @State var splash = true
     var body: some View {
         ZStack {
             ContentView()
             if splash { SplashView().onTapGesture { splash = false } }
         }
-        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { splash = false } }
+        .onAppear {
+            s.reload()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { splash = false }
+        }
+        // AppIntent 后台写入后切回 App，必须重新读文件，否则首页还是旧的 ¥0
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { s.reload() }
+        }
     }
 }
 
@@ -484,6 +520,8 @@ struct ContentView: View {
                 .padding(.bottom, 10)
         }
         .accentColor(kBlue)
+        .onAppear { s.reload() }
+        .onChange(of: tab) { _ in s.reload() }
     }
 }
 

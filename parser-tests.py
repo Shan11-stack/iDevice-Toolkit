@@ -46,3 +46,24 @@ cases=[
 for name,text,amt,inc,cat,day in cases:
     r=parse(text); ok=r==(amt,inc,cat,day)
     print(("PASS" if ok else "FAIL"),name,r,"期望",(amt,inc,cat,day))
+
+# v1.4: ¥11 转账页 OCR 误读 ¥56，指令候选含 11.00 应纠正
+def parse_with_prices(text, prices):
+    cands=[float(x) for x in prices.split("#") if x]
+    decimals=[float(x) for x in prices.split("#") if "." in x]
+    r=parse(text)
+    if r:
+        amt,inc,cat,day=r
+        if decimals and not any(abs(v-amt)<0.005 for v in decimals) and cat!="还款":
+            amt=decimals[-1]
+        return amt,inc,cat,day
+    if decimals:
+        return parse(text+"\n¥%.2f"%decimals[-1])
+    return None
+extra=[
+ ("微信转账¥11误读56","支付成功 李光荣 ¥56.00 摇一摇有优惠","90#0#0#11.00",(11.0,False,"其他",None)),
+ ("微信转账¥11正常","支付成功 李光荣 ¥11.00","90#0#0#11.00",(11.0,False,"其他",None)),
+ ("当日总额不误纠","微信支付 ¥164.00 使用零钱支付 ¥12.00 支付成功 烟酒商贸","164.00#12.00",(12.0,False,"购物",None)),
+]
+for name,text,prices,exp in extra:
+    r=parse_with_prices(text,prices); print(("PASS" if r==exp else "FAIL"),name,r,"期望",exp)
