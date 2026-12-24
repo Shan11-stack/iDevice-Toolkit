@@ -3,6 +3,8 @@ import Vision
 import UIKit
 import UserNotifications
 import Photos
+import Speech
+import AVFoundation
 import ImageIO
 #if canImport(AppIntents)
 import AppIntents
@@ -66,7 +68,10 @@ struct Parser {
             "(?:^|\\n)\\s*([0-9]{1,6}\\.[0-9]{2})\\s*(?:\\n|$)",
             // 关键词后金额；排除日期时间（支付时间 2026年… 不能抓年份）
             "(?:支付|付款|消费|支出|扣款|金额|应还|还款|收款|到账)[^0-9\\n]{0,12}([0-9]+(?:\\.[0-9]{1,2})?)\\s*元?(?![0-9]*\\s*[年月日号:：])",
-            "([0-9]+\\.[0-9]{2})\\s*元"
+            "([0-9]+\\.[0-9]{2})\\s*元",
+            // 语音记账：「午饭花了32」「打车花了25块5」「工资到账8000」
+            "(?:花了|花|用了|付了|买了|支出|消费了|收入|赚了|收到|挣了)[^0-9]{0,6}([0-9]+(?:\\.[0-9]{1,2})?)\\s*(?:块钱|块|元)?",
+            "([0-9]+(?:\\.[0-9]{1,2})?)\\s*(?:块钱|块|元)"
         ]
         var amt: Double?
         for p in patterns {
@@ -85,7 +90,7 @@ struct Parser {
                             "扫二维码付款", "二维码付款", "付款-给", "付款给"]
         let incomeWords = ["收款成功", "已收款到账", "收款到账", "到账", "工资", "红包到账",
                            "入账", "转入成功", "收到转账", "收入到账", "你已收款",
-                           "资金已存入", "已存入零钱", "退款成功", "已退回", "提现到账"]
+                           "资金已存入", "已存入零钱", "退款成功", "已退回", "提现到账", "赚了", "挣了", "收入"]
         let income = !isRepay
             && !expenseWords.contains { t.contains($0) }
             && incomeWords.contains { t.contains($0) }
@@ -362,6 +367,20 @@ struct RecognizeEntryIntentV2: AppIntent {
         }
         let r = RecordEngine.record(text: text, kind: kind?.rawValue,
                                     category: category?.rawValue, prices: prices)
+        return .result(value: r, dialog: IntentDialog(stringLiteral: r))
+    }
+}
+
+
+@available(iOS 16.0, *)
+struct VoiceEntryIntentV1: AppIntent {
+    static var title: LocalizedStringResource = "探索记账语音"
+    static var description = IntentDescription("听写文本传进来解析记账，不打开 App")
+    static var openAppWhenRun: Bool = false
+    @Parameter(title: "语音文本") var text: String
+    static var parameterSummary: some ParameterSummary { Summary("语音记账 \(\.$text)") }
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+        let r = RecordEngine.record(text: text, source: "语音记账")
         return .result(value: r, dialog: IntentDialog(stringLiteral: r))
     }
 }
@@ -928,11 +947,113 @@ struct AddRepayView: View {
     }
 }
 
+
+// MARK: - 语音记账（系统语音识别 zh-CN，离线优先）
+final class VoiceRecognizer: ObservableObject {
+    @Published var text = ""
+    @Published var listening = false
+    @Published var err = ""
+    private let engine = AVAudioEngine()
+    private var task: SFSpeechRecognitionTask?
+    private var request: SFSpeechAudioBufferRecognitionRequest?
+    func start() {
+        SFSpeechRecognizer.requestAuthorization { [weak self] status in
+            DispatchQueue.main.async {
+                guard status == .authorized else { self?.err = "没给语音识别权限，去设置里打开。"; return }
+                AVAudioSession.sharedInstance().requestRecordPermission { ok in
+                    DispatchQueue.main.async {
+                        if ok { self?.begin() } else { self?.err = "没给麦克风权限，去设置里打开。" }
+                    }
+                }
+            }
+        }
+    }
+    private func begin() {
+        guard let rec = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")), rec.isAvailable else {
+            err = "语音识别暂时不可用。"; return
+        }
+        text = ""; err = ""
+        let req = SFSpeechAudioBufferRecognitionRequest()
+        req.shouldReportPartialResults = true
+        if rec.supportsOnDeviceRecognition { req.requiresOnDeviceRecognition = true } // 离线优先
+        request = req
+        let input = engine.inputNode
+        input.removeTap(onBus: 0)
+        input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buf, _ in
+            req.append(buf)
+        }
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.record, mode: .measurement)
+            try AVAudioSession.sharedInstance().setActive(true)
+            engine.prepare(); try engine.start()
+        } catch { err = "麦克风启动失败。"; return }
+        listening = true
+        task = rec.recognitionTask(with: req) { [weak self] result, error in
+            DispatchQueue.main.async {
+                if let r = result { self?.text = r.bestTranscription.formattedString }
+                if error != nil || (result?.isFinal ?? false) { self?.stop() }
+            }
+        }
+    }
+    func stop() {
+        engine.stop(); engine.inputNode.removeTap(onBus: 0)
+        request?.endAudio(); task?.cancel()
+        listening = false
+        try? AVAudioSession.sharedInstance().setActive(false)
+    }
+}
+struct VoiceView: View {
+    @EnvironmentObject var s: Store
+    @Environment(\.presentationMode) var pm
+    @StateObject var v = VoiceRecognizer()
+    var body: some View {
+        NavigationView {
+            VStack(spacing: 20) {
+                Text("说一句就能记账").font(.title3.bold())
+                Text("比如「午饭花了32」「打车花了25块」「工资到账8000」")
+                    .font(.subheadline).foregroundColor(.secondary)
+                ZStack {
+                    Circle().fill(v.listening ? Color.red : kOrange).frame(width: 96, height: 96)
+                    Image(systemName: "mic.fill").font(.system(size: 40)).foregroundColor(.white)
+                }.onTapGesture { v.listening ? v.stop() : v.start() }
+                Text(v.listening ? "正在听…说完点一下停止" : "点麦克风开始说")
+                    .foregroundColor(.secondary).font(.subheadline)
+                if !v.text.isEmpty {
+                    Text(v.text).font(.title3.weight(.medium))
+                        .padding(16).frame(maxWidth: .infinity)
+                        .background(kCard).cornerRadius(16)
+                    if let e = Parser.parse(v.text, source: "语音记账") {
+                        Text("识别：\(e.isIncome ? "收入" : e.isRepay ? "还款" : "消费") \(money(e.amount)) · \(e.category)")
+                            .foregroundColor(kBlue).font(.subheadline.weight(.semibold))
+                    } else {
+                        Text("没听清金额，再说一次，带上多少钱。")
+                            .foregroundColor(.red).font(.subheadline)
+                    }
+                }
+                if !v.err.isEmpty { Text(v.err).foregroundColor(.red).font(.subheadline) }
+                Button {
+                    s.addText(v.text, source: "语音记账")
+                    pm.wrappedValue.dismiss()
+                } label: {
+                    Text("记这一笔").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
+                        .background(kBlue).foregroundColor(.white).cornerRadius(16)
+                }.disabled(v.text.isEmpty)
+                Spacer()
+            }.padding(20)
+            .background(kBG.ignoresSafeArea())
+            .navigationBarTitle("语音记账", displayMode: .inline)
+            .navigationBarItems(leading: Button("取消") { v.stop(); pm.wrappedValue.dismiss() })
+            .onDisappear { v.stop() }
+        }
+    }
+}
+
 // MARK: - 首页
 struct HomeView: View {
     @EnvironmentObject var s: Store
     @Binding var tab: Int
     @State var editing: Entry?
+    @State var showVoice = false
     var body: some View {
         let m = sums(s.items, period: 1)
         ScrollView {
@@ -947,10 +1068,20 @@ struct HomeView: View {
                         Spacer()
                         Text("结余  \(money0(m.balance))").foregroundColor(Color(red: 1, green: 0.78, blue: 0.51))
                     }.font(.subheadline.weight(.medium))
+                    HStack(spacing: 10) {
                     Button { tab = 3 } label: {
                         Text("轻敲背面记一笔").font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 18).padding(.vertical, 10)
                             .background(kOrange).foregroundColor(.white).cornerRadius(20)
+                    }
+                    Button { showVoice = true } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "mic.fill")
+                            Text("语音记账")
+                        }.font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 18).padding(.vertical, 10)
+                            .background(Color.white.opacity(0.18)).foregroundColor(.white).cornerRadius(20)
+                    }
                     }
                 }
                 .padding(20).frame(maxWidth: .infinity, alignment: .leading)
@@ -972,6 +1103,7 @@ struct HomeView: View {
         }
         .background(kBG.ignoresSafeArea())
         .sheet(item: $editing) { EditEntryView(entry: $0).environmentObject(s) }
+        .sheet(isPresented: $showVoice) { VoiceView().environmentObject(s) }
     }
 }
 
