@@ -869,6 +869,65 @@ struct EditEntryView: View {
     }
 }
 
+
+// MARK: - 手动添加还款提醒
+let kPlatforms = ["花呗","借呗","京东白条","京东金条","美团月付","美团借钱","抖音月付","微信分付","微粒贷","度小满","360借条","安逸花","马上消费金融","招联好期贷","平安普惠","拍拍贷","宜人贷","好分期","任性付","携程借去花","招商银行信用卡","工商银行信用卡","建设银行信用卡","农业银行信用卡","中国银行信用卡","交通银行信用卡","平安银行信用卡","浦发银行信用卡","兴业银行信用卡","民生银行信用卡","光大银行信用卡","中信银行信用卡","华夏银行信用卡","广发银行信用卡","邮储银行信用卡","其他信用卡"]
+struct AddRepayView: View {
+    @EnvironmentObject var s: Store
+    @Environment(\.presentationMode) var pm
+    @State var platform = "花呗"
+    @State var custom = ""
+    @State var day = 9
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("选平台 / 银行").font(.subheadline).foregroundColor(.secondary)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 10) {
+                        ForEach(kPlatforms, id: \.self) { name in
+                            Button { platform = name } label: {
+                                HStack(spacing: 6) {
+                                    let b = platformBadge(name)
+                                    ZStack { Circle().fill(b.1).frame(width: 24, height: 24)
+                                        Text(b.0).font(.caption.bold()).foregroundColor(.white) }
+                                    Text(name).font(.caption.weight(.medium)).lineLimit(1)
+                                        .foregroundColor(platform == name ? .white : .primary)
+                                }.frame(maxWidth: .infinity).padding(.vertical, 9)
+                                .background(platform == name ? kBlue : kCard).cornerRadius(14)
+                            }
+                        }
+                    }
+                    if platform == "其他信用卡" {
+                        TextField("填银行或平台名字", text: $custom)
+                            .padding(14).background(kCard).cornerRadius(16)
+                    }
+                    HStack {
+                        Text("每月还款日").font(.subheadline)
+                        Spacer()
+                        Button { day = max(1, day - 1) } label: { Image(systemName: "minus.circle.fill").font(.title3) }
+                        Text("\(day) 号").font(.body.weight(.semibold)).frame(width: 64)
+                        Button { day = min(31, day + 1) } label: { Image(systemName: "plus.circle.fill").font(.title3) }
+                    }.padding(14).background(kCard).cornerRadius(16)
+                    Text("提前 1 天提醒，还款金额不用填，不计入消费统计。")
+                        .font(.footnote).foregroundColor(.secondary)
+                    Button {
+                        let name = platform == "其他信用卡" && !custom.isEmpty ? custom : platform
+                        s.add(Entry(amount: 0, note: name, source: "手动添加", category: "还款",
+                                    date: Date(), hash: UUID().uuidString, repayDay: day))
+                        pm.wrappedValue.dismiss()
+                    } label: {
+                        Text("添加提醒").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
+                            .background(kOrange).foregroundColor(.white).cornerRadius(16)
+                    }
+                }.padding(18)
+            }
+            .background(kBG.ignoresSafeArea())
+            .navigationBarTitle("添加还款提醒", displayMode: .inline)
+            .navigationBarItems(leading: Button("取消") { pm.wrappedValue.dismiss() })
+        }
+    }
+}
+
 // MARK: - 首页
 struct HomeView: View {
     @EnvironmentObject var s: Store
@@ -921,6 +980,7 @@ struct BillsView: View {
     @EnvironmentObject var s: Store
     @State var showPicker = false
     @State var editing: Entry?
+    @State var showAddRepay = false
     var repays: [Entry] {
         var seen = Set<String>()
         return s.items.filter { $0.isRepay && $0.repayDay != nil }
@@ -961,6 +1021,11 @@ struct BillsView: View {
                     Text("轻敲背面添加还款日").font(.title3.bold())
                     Text("打开花呗、借呗、白条、月付、分付或银行账单页，轻敲背面两下，自动认出平台和还款日，各平台分开提醒。还款不计入消费统计，提前一天提醒。")
                         .foregroundColor(.secondary).font(.subheadline)
+                    Button { showAddRepay = true } label: {
+                        Text("手动添加还款提醒").font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 18).padding(.vertical, 10)
+                            .background(kOrange).foregroundColor(.white).cornerRadius(20)
+                    }
                     Button("备用：手动选截屏") { showPicker = true }
                         .font(.footnote).foregroundColor(.secondary)
                 }
@@ -980,6 +1045,7 @@ struct BillsView: View {
             ImagePicker { img in ocr(img) }
         }
         .sheet(item: $editing) { EditEntryView(entry: $0).environmentObject(s) }
+        .sheet(isPresented: $showAddRepay) { AddRepayView().environmentObject(s) }
     }
     func ocr(_ img: UIImage) {
         guard let cg = img.cgImage else { return }
