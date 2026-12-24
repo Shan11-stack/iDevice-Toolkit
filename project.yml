@@ -11,8 +11,8 @@ targets:
       path: JiZhang/Info.plist
       properties:
         CFBundleDisplayName: "探索记账"
-        CFBundleShortVersionString: "1.4"
-        CFBundleVersion: "5"
+        CFBundleShortVersionString: "1.5"
+        CFBundleVersion: "6"
         UILaunchStoryboardName: ""
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
