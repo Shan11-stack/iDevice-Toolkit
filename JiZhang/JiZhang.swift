@@ -121,6 +121,20 @@ struct Parser {
 }
 
 
+extension Parser {
+    // 快捷指令侧提取文本正则抓的数字候选（# 分隔）兜底：
+    // App 内 OCR 没抓到金额时，用候选里第一个两位小数金额 + OCR 文本判分类/收支
+    static func parseWithPrices(_ text: String, prices: String?, source: String) -> Entry? {
+        if let e = parse(text, source: source) { return e }
+        guard let prices = prices, !prices.isEmpty else { return nil }
+        let cands = prices.split(separator: "#").map(String.init)
+            .compactMap { Double($0.replacingOccurrences(of: ",", with: "")) }
+            .filter { $0 > 0 && $0 < 100000 }
+        guard let amt = cands.first(where: { $0 != floor($0) }) ?? cands.first else { return nil }
+        return parse(text + "\n¥" + String(format: "%.2f", amt), source: source)
+    }
+}
+
 // 识别失败时把 OCR 文本前段带回通知，方便定位是 OCR 空还是 Parser 没抓到
 func ocrFailMessage(_ text: String) -> String {
     let flat = text.split(whereSeparator: { $0 == "\n" || $0 == "\r" })
@@ -148,13 +162,13 @@ enum RecordEngine {
     // kind: 消费/收入/还款；category: 18 类之一。nil 时用 Parser 判断。
     // 返回给快捷指令弹窗/通知看的结果文本。
     static func record(text raw: String, source: String = "轻敲背面",
-                       kind: String? = nil, category: String? = nil) -> String {
+                       kind: String? = nil, category: String? = nil, prices: String? = nil) -> String {
         var text = raw.replacingOccurrences(of: "+", with: " ")
         for _ in 0..<2 { // 容忍双重 URL 编码
             if let d = text.removingPercentEncoding, d != text { text = d } else { break }
         }
         text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, var e = Parser.parse(text, source: source) else {
+        guard var e = Parser.parseWithPrices(text, prices: prices, source: source) else {
             return ocrFailMessage(text)
         }
         if let kind = kind {
@@ -283,6 +297,7 @@ struct RecognizeEntryIntentV2: AppIntent {
     // kind/category 为可选隐藏参数（不进 parameterSummary，快捷指令里只显示 image），
     // iOS 16 执行时靠 needsValueError 弹窗选；requestChoice 要 iOS 26，她的 16.0.3 用不了。
     @Parameter(title: "支付截屏") var image: IntentFile
+    @Parameter(title: "金额候选") var prices: String?
     @Parameter(title: "类型") var kind: RecognizeKindV2?
     @Parameter(title: "分类") var category: RecognizeCategoryV2?
     static var parameterSummary: some ParameterSummary {
@@ -290,7 +305,7 @@ struct RecognizeEntryIntentV2: AppIntent {
     }
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         let text = await ocrText(image.data)
-        guard let parsed = Parser.parse(text, source: "轻敲背面") else {
+        guard let parsed = Parser.parseWithPrices(text, prices: prices, source: "轻敲背面") else {
             let r = ocrFailMessage(text)
             return .result(value: r, dialog: IntentDialog(stringLiteral: r))
         }
@@ -304,7 +319,7 @@ struct RecognizeEntryIntentV2: AppIntent {
                 "\(RecordEngine.money(parsed.amount)) 记到哪个分类？（自动识别是\(parsed.category)）"))
         }
         let r = RecordEngine.record(text: text, kind: kind?.rawValue,
-                                    category: category?.rawValue)
+                                    category: category?.rawValue, prices: prices)
         return .result(value: r, dialog: IntentDialog(stringLiteral: r))
     }
 }

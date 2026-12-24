@@ -21,10 +21,11 @@ for i, a in enumerate(acts):
 # 链完整性: 截屏->AppIntent image 预填, kind/category 留空弹窗, 无 text/金额参数, 通知有正文
 keys = [set(a["WFWorkflowActionParameters"]) for a in acts]
 assert acts[0]["WFWorkflowActionIdentifier"] == "is.workflow.actions.takescreenshot"
-assert acts[1]["WFWorkflowActionIdentifier"] == "com.ios.jizhang.RecognizeEntryIntentV2"
-assert "image" in keys[1] and "text" not in keys[1], "AppIntent 应只预填 image"
-assert "kind" not in keys[1] and "category" not in keys[1], "kind/category 应留空弹窗"
-assert not any("extracttext" in a["WFWorkflowActionIdentifier"] for a in acts), "不应再有提取文本动作"
-assert "WFNotificationActionBody" in keys[2], "通知缺正文"
+intent = next(a for a in acts if "RecognizeEntryIntentV2" in a["WFWorkflowActionIdentifier"])
+ik = set(intent["WFWorkflowActionParameters"])
+assert "image" in ik and "prices" in ik and "text" not in ik, "AppIntent 应预填 image+prices"
+assert "kind" not in ik and "category" not in ik, "kind/category 应留空弹窗"
+assert any("extracttext" in a["WFWorkflowActionIdentifier"] for a in acts), "应有提取文本抓候选"
+assert "WFNotificationActionBody" in keys[-1], "通知缺正文"
 print(f"OK {path}: {len(acts)} 动作, {len(refs)} 引用全部指向前置动作")
 for uuid_, name in refs: print(" ", name, "->", seen[uuid_])

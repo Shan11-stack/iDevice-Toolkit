@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""生成探索记账快捷指令 v1.2（图片直传）：
-截屏 -> 探索记账识别(AppIntent image=截屏, App内Vision OCR, 弹窗只选消费/收入/还款+分类)
+"""生成探索记账快捷指令 v1.3：
+截屏 -> 提取图像中的文本 -> 去逗号 -> 正则抓数字候选 -> # 合并
+     -> 探索记账识别(AppIntent image=截屏 + prices=候选, App内OCR优先, 候选兜底)
      -> 显示通知(记账成功)
-不走快捷指令「提取图像中的文本」，不弹窗输金额。
+学竞品方法：指令侧系统 OCR 抓金额候选，不只靠 App 内 OCR。弹窗只选消费/收入/还款+分类。
 """
 import plistlib, uuid
 
@@ -16,10 +17,23 @@ def token_string(out_uuid, name, prefix=""):
                           {"OutputName": name, "OutputUUID": out_uuid, "Type": "ActionOutput"}}},
             "WFSerializationType": "WFTextTokenString"}
 
-u_shot, u_intent, u_note = U(), U(), U()
+u_shot, u_ocr, u_rep, u_match, u_comb, u_intent, u_note = [U() for _ in range(7)]
 actions = [
     {"WFWorkflowActionIdentifier": "is.workflow.actions.takescreenshot",
      "WFWorkflowActionParameters": {"UUID": u_shot}},
+    {"WFWorkflowActionIdentifier": "is.workflow.actions.extracttextfromimage",
+     "WFWorkflowActionParameters": {"UUID": u_ocr, "WFImage": att(u_shot, "截屏")}},
+    {"WFWorkflowActionIdentifier": "is.workflow.actions.text.replace",
+     "WFWorkflowActionParameters": {"UUID": u_rep, "WFReplaceTextFind": ",",
+         "WFInput": token_string(u_ocr, "图像中的文本")}},
+    {"WFWorkflowActionIdentifier": "is.workflow.actions.text.match",
+     "WFWorkflowActionParameters": {"UUID": u_match, "WFMatchTextCaseSensitive": False,
+         # 抓金额样数字，排除日期/时间/单号长串
+         "WFMatchTextPattern": r"(?<![0-9A-Za-z:：])\d{1,6}(\.\d{1,2})?(?![0-9A-Za-z:：年月日时分-])",
+         "text": token_string(u_rep, "更新后的文本")}},
+    {"WFWorkflowActionIdentifier": "is.workflow.actions.text.combine",
+     "WFWorkflowActionParameters": {"UUID": u_comb, "WFTextSeparator": "Custom",
+         "WFTextCustomSeparator": "#", "text": att(u_match, "匹配")}},
     {"WFWorkflowActionIdentifier": "com.ios.jizhang.RecognizeEntryIntentV2",
      "WFWorkflowActionParameters": {
          "UUID": u_intent,
@@ -30,8 +44,8 @@ actions = [
              "TeamIdentifier": "",
          },
          "ShowWhenRun": False,
-         # image 预填截屏结果；kind/category 不给值，运行时弹窗选
          "image": att(u_shot, "Screenshot"),
+         "prices": token_string(u_comb, "已结合的文本"),
      }},
     {"WFWorkflowActionIdentifier": "is.workflow.actions.notification",
      "WFWorkflowActionParameters": {
