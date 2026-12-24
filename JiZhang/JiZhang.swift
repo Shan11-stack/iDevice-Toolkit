@@ -396,13 +396,35 @@ struct JiZhangShortcuts: AppShortcutsProvider {
 }
 #endif
 
+struct FixedItem: Codable, Identifiable {
+    var id = UUID().uuidString
+    var note: String; var amount: Double; var category: String; var day: Int
+}
 // MARK: - Store（全离线，数据只存手机）
 final class Store: ObservableObject {
     @Published var items: [Entry] = []
     @Published var msg = ""
     let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("entries.json")
-    init() { items = RecordEngine.load() }
+    init() { items = RecordEngine.load(); applyFixed() }
+    // 固定支出：每月自动记一笔（房租/话费等），存 UserDefaults
+    func applyFixed() {
+        let d = UserDefaults.standard
+        guard let data = d.data(forKey: "fixedItems"),
+              let list = try? JSONDecoder().decode([FixedItem].self, from: data) else { return }
+        let cal = Calendar.current
+        let ym = "\(cal.component(.year, from: Date()))-\(cal.component(.month, from: Date()))"
+        var changed = false
+        for f in list where cal.component(.day, from: Date()) >= f.day {
+            let key = "fixed-\(f.id)-\(ym)"
+            if !items.contains(where: { $0.hash == key }) {
+                items.insert(Entry(amount: f.amount, note: f.note, source: "固定支出",
+                                   category: f.category, date: Date(), hash: key), at: 0)
+                changed = true
+            }
+        }
+        if changed { items.sort { $0.date > $1.date }; save() }
+    }
     func reload() { items = RecordEngine.load() }
     func save() { if let d = try? JSONEncoder().encode(items) { try? d.write(to: file) } }
     func add(_ e: Entry) {
@@ -1143,6 +1165,8 @@ struct BillsView: View {
     @State var showPicker = false
     @State var editing: Entry?
     @State var showAddRepay = false
+    @State var query = ""
+    @State var showRestore = false
     var repays: [Entry] {
         var seen = Set<String>()
         return s.items.filter { $0.isRepay && $0.repayDay != nil }
@@ -1152,6 +1176,22 @@ struct BillsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("账单").font(.largeTitle.bold())
+                let ms = sums(s.items, period: 1)
+                HStack(spacing: 12) {
+                    VStack(spacing: 4) { Text("本月收入").font(.caption).foregroundColor(.secondary)
+                        Text(money(ms.income)).font(.subheadline.bold()).foregroundColor(kGreen) }
+                        .frame(maxWidth: .infinity).padding(.vertical, 14).background(kCard).cornerRadius(18)
+                    VStack(spacing: 4) { Text("本月支出").font(.caption).foregroundColor(.secondary)
+                        Text(money(ms.expense)).font(.subheadline.bold()).foregroundColor(kOrange) }
+                        .frame(maxWidth: .infinity).padding(.vertical, 14).background(kCard).cornerRadius(18)
+                    VStack(spacing: 4) { Text("结余").font(.caption).foregroundColor(.secondary)
+                        Text(money(ms.balance)).font(.subheadline.bold()).foregroundColor(kBlue) }
+                        .frame(maxWidth: .infinity).padding(.vertical, 14).background(kCard).cornerRadius(18)
+                }
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundColor(.secondary)
+                    TextField("搜索账单：商家/分类/备注", text: $query)
+                }.padding(12).background(kCard).cornerRadius(14)
                 Text("还款提醒 · 各平台分开记").foregroundColor(.secondary)
                 if repays.isEmpty {
                     Text("还没有还款提醒。打开花呗/白条/月付/银行账单页轻敲背面，自动认出平台和每月哪天还款。")
@@ -1193,8 +1233,14 @@ struct BillsView: View {
                 }
                 .padding(18).frame(maxWidth: .infinity, alignment: .leading)
                 .background(kCard).cornerRadius(22)
-                Text("全部账单").font(.title3.bold())
-                ForEach(s.items) { e in
+                HStack {
+                    Text("全部账单").font(.title3.bold())
+                    Spacer()
+                    Button("导出CSV") { exportCSV() }.font(.subheadline.weight(.semibold)).foregroundColor(kBlue)
+                    Button("备份") { exportBackup() }.font(.subheadline.weight(.semibold)).foregroundColor(kBlue)
+                    Button("恢复") { showRestore = true }.font(.subheadline.weight(.semibold)).foregroundColor(kBlue)
+                }
+                ForEach(s.items.filter { query.isEmpty || $0.note.contains(query) || $0.category.contains(query) || $0.source.contains(query) }) { e in
                     EntryRow(e: e).onTapGesture { editing = e }
                         .contextMenu { Button { s.delete(e) } label: { Text("删除") } }
                 }
@@ -1208,6 +1254,40 @@ struct BillsView: View {
         }
         .sheet(item: $editing) { EditEntryView(entry: $0).environmentObject(s) }
         .sheet(isPresented: $showAddRepay) { AddRepayView().environmentObject(s) }
+        .sheet(isPresented: $showRestore) { DocPicker { url in restore(url) } }
+    }
+    func share(_ url: URL) {
+        let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        if let root = UIApplication.shared.windows.first(where: { $0.isKeyWindow })?.rootViewController {
+            var top = root
+            while let presented = top.presentedViewController { top = presented }
+            vc.popoverPresentationController?.sourceView = top.view
+            top.present(vc, animated: true, completion: nil)
+        }
+    }
+    func exportCSV() {
+        let df = DateFormatter(); df.dateFormat = "yyyy-MM-dd HH:mm"
+        var csv = "\u{FEFF}日期,类型,分类,金额,备注,来源\n"
+        for e in s.items {
+            let kind = e.isRepay ? "还款" : e.isIncome ? "收入" : "消费"
+            csv += "\(df.string(from: e.date)),\(kind),\(e.category),\(String(format: "%.2f", e.amount)),\(e.note.replacingOccurrences(of: ",", with: " ")),\(e.source)\n"
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("探索记账账单.csv")
+        try? csv.data(using: .utf8)?.write(to: url); share(url)
+    }
+    func exportBackup() {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("探索记账备份.json")
+        if let d = try? JSONEncoder().encode(s.items) { try? d.write(to: url); share(url) }
+    }
+    func restore(_ url: URL) {
+        let ok = url.startAccessingSecurityScopedResource()
+        defer { if ok { url.stopAccessingSecurityScopedResource() } }
+        guard let d = try? Data(contentsOf: url),
+              let list = try? JSONDecoder().decode([Entry].self, from: d) else {
+            s.msg = "备份文件不对，恢复失败"; return
+        }
+        s.items = list.sorted { $0.date > $1.date }; s.save()
+        s.msg = "已恢复 \(list.count) 笔账单"
     }
     func ocr(_ img: UIImage) {
         guard let cg = img.cgImage else { return }
@@ -1235,6 +1315,12 @@ struct BillsView: View {
 struct StatsView: View {
     @EnvironmentObject var s: Store
     @State var period = 1 // 0日 1月 2年
+    @AppStorage("monthBudget") var budget = 0.0
+    @State var budgetText = ""
+    @AppStorage("saveGoal") var saveGoal = 0.0
+    @AppStorage("saveNow") var saveNow = 0.0
+    @State var goalText = ""
+    @State var showFixed = false
     var buckets: [(String, Double)] {
         let cal = Calendar.current
         let exp = s.items.filter { !$0.isIncome && !$0.isRepay }
@@ -1343,10 +1429,94 @@ struct StatsView: View {
                 }
                 .padding(18).background(kCard).cornerRadius(22)
             }
+
+                // 预算提醒
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("本月预算").font(.headline)
+                    let me = sums(s.items, period: 1).expense
+                    if budget > 0 {
+                        Text("已花 \(money(me)) / 预算 \(money(budget))\(me > budget ? "，超了 \(money(me - budget))！" : "，还剩 \(money(budget - me))")")
+                            .font(.subheadline.weight(.semibold)).foregroundColor(me > budget ? .red : kBlue)
+                        GeometryReader { g in
+                            ZStack(alignment: .leading) {
+                                RoundedRectangle(cornerRadius: 8).fill(Color.gray.opacity(0.12))
+                                RoundedRectangle(cornerRadius: 8).fill(me > budget ? Color.red : kOrange)
+                                    .frame(width: min(g.size.width, g.size.width * CGFloat(me / budget)))
+                            }
+                        }.frame(height: 16)
+                    }
+                    HStack {
+                        TextField("填月预算，如 3000", text: $budgetText).keyboardType(.decimalPad)
+                        Button("保存预算") { budget = Double(budgetText) ?? 0 }.foregroundColor(kBlue)
+                    }.padding(12).background(kBG).cornerRadius(12)
+                }.padding(18).background(kCard).cornerRadius(22)
+                // 分类占比环图
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("分类占比").font(.headline)
+                    if byCat.isEmpty { Text("暂无消费数据").foregroundColor(.secondary).font(.subheadline) }
+                    else {
+                        HStack(spacing: 18) {
+                            ZStack {
+                                ForEach(Array(byCat.enumerated()), id: \.offset) { i, c in
+                                    let start = byCat.prefix(i).reduce(0) { $0 + $1.1 } / total
+                                    Circle().trim(from: CGFloat(start), to: CGFloat(start + c.1 / total))
+                                        .stroke(categoryIconByName(c.0).1, lineWidth: 26)
+                                        .rotationEffect(.degrees(-90))
+                                }
+                            }.frame(width: 130, height: 130)
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(byCat.prefix(6), id: \.0) { c in
+                                    HStack(spacing: 6) {
+                                        Circle().fill(categoryIconByName(c.0).1).frame(width: 10, height: 10)
+                                        Text("\(c.0) \(Int(c.1 / total * 100))%").font(.caption)
+                                    }
+                                }
+                            }
+                            Spacer()
+                        }
+                    }
+                }.padding(18).background(kCard).cornerRadius(22)
+                // 每月报告 + 存钱目标 + 固定支出
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("每月报告").font(.headline)
+                    let m = sums(s.items, period: 1)
+                    let top = byCat.first
+                    Text("本月收入 \(money(m.income))，支出 \(money(m.expense))，结余 \(money(m.balance))。\(top.map { "花得最多的是\($0.0) \(money($0.1))。" } ?? "")")
+                        .font(.subheadline).foregroundColor(.secondary)
+                    Divider()
+                    Text("存钱目标").font(.headline)
+                    if saveGoal > 0 {
+                        Text("已存 \(money(saveNow)) / 目标 \(money(saveGoal))（\(Int(min(100, saveNow / saveGoal * 100)))%）")
+                            .font(.subheadline.weight(.semibold)).foregroundColor(kGreen)
+                        GeometryReader { g in
+                            ZStack(alignment: .leading) {
+                                RoundedRectangle(cornerRadius: 8).fill(Color.gray.opacity(0.12))
+                                RoundedRectangle(cornerRadius: 8).fill(kGreen)
+                                    .frame(width: min(g.size.width, g.size.width * CGFloat(saveNow / saveGoal)))
+                            }
+                        }.frame(height: 16)
+                        HStack {
+                            Button("存100") { saveNow += 100 }.foregroundColor(kBlue)
+                            Button("存500") { saveNow += 500 }.foregroundColor(kBlue)
+                            Button("清零") { saveNow = 0 }.foregroundColor(.red)
+                        }.font(.subheadline.weight(.semibold))
+                    }
+                    HStack {
+                        TextField("填存钱目标，如 10000", text: $goalText).keyboardType(.decimalPad)
+                        Button("保存目标") { saveGoal = Double(goalText) ?? 0 }.foregroundColor(kBlue)
+                    }.padding(12).background(kBG).cornerRadius(12)
+                    Divider()
+                    Button { showFixed = true } label: {
+                        HStack { Image(systemName: "repeat"); Text("固定支出自动记（房租/话费）") }
+                            .font(.subheadline.weight(.semibold)).foregroundColor(kBlue)
+                    }
+                }.padding(18).background(kCard).cornerRadius(22)
+            }
             .padding(18)
             .padding(.bottom, 96)
         }
         .background(kBG.ignoresSafeArea())
+        .sheet(isPresented: $showFixed) { FixedView().environmentObject(s) }
     }
     func statCard(_ t: String, _ v: Double, _ c: Color) -> some View {
         VStack(spacing: 4) {
@@ -1355,6 +1525,75 @@ struct StatsView: View {
         }
         .frame(maxWidth: .infinity).padding(.vertical, 14)
         .background(kCard).cornerRadius(18)
+    }
+}
+
+
+// MARK: - 固定支出
+struct FixedView: View {
+    @EnvironmentObject var s: Store
+    @Environment(\.presentationMode) var pm
+    @State var list: [FixedItem] = []
+    @State var note = ""; @State var amountText = ""; @State var category = "住房"; @State var day = 1
+    func load() {
+        if let d = UserDefaults.standard.data(forKey: "fixedItems"),
+           let l = try? JSONDecoder().decode([FixedItem].self, from: d) { list = l }
+    }
+    func persist() {
+        if let d = try? JSONEncoder().encode(list) { UserDefaults.standard.set(d, forKey: "fixedItems") }
+        s.applyFixed()
+    }
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("每月到日子自动记一笔").foregroundColor(.secondary).font(.subheadline)
+                    ForEach(list) { f in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(f.note).font(.body.weight(.medium))
+                                Text("每月\(f.day)号 · \(f.category)").font(.caption).foregroundColor(.secondary)
+                            }
+                            Spacer(); Text(money(f.amount)).font(.body.weight(.semibold))
+                            Button { list.removeAll { $0.id == f.id }; persist() } label: {
+                                Image(systemName: "trash").foregroundColor(.red)
+                            }
+                        }.padding(14).background(kCard).cornerRadius(16)
+                    }
+                    TextField("名称，如房租", text: $note).padding(14).background(kCard).cornerRadius(16)
+                    TextField("金额", text: $amountText).keyboardType(.decimalPad)
+                        .padding(14).background(kCard).cornerRadius(16)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 10)], spacing: 10) {
+                        ForEach(kCategories, id: \.self) { c in
+                            Button { category = c } label: {
+                                Text(c).font(.caption.weight(.medium))
+                                    .foregroundColor(category == c ? .white : .primary)
+                                    .frame(maxWidth: .infinity).padding(.vertical, 9)
+                                    .background(category == c ? kBlue : kCard).cornerRadius(12)
+                            }
+                        }
+                    }
+                    HStack {
+                        Text("每月几号记")
+                        Spacer()
+                        Button { day = max(1, day - 1) } label: { Image(systemName: "minus.circle.fill") }
+                        Text("\(day) 号").frame(width: 56)
+                        Button { day = min(28, day + 1) } label: { Image(systemName: "plus.circle.fill") }
+                    }.padding(14).background(kCard).cornerRadius(16)
+                    Button {
+                        guard let a = Double(amountText), a > 0, !note.isEmpty else { return }
+                        list.append(FixedItem(note: note, amount: a, category: category, day: day))
+                        persist(); note = ""; amountText = ""
+                    } label: {
+                        Text("添加固定支出").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
+                            .background(kOrange).foregroundColor(.white).cornerRadius(16)
+                    }
+                }.padding(18)
+            }.background(kBG.ignoresSafeArea())
+            .navigationBarTitle("固定支出", displayMode: .inline)
+            .navigationBarItems(leading: Button("完成") { pm.wrappedValue.dismiss() })
+            .onAppear { load() }
+        }
     }
 }
 
@@ -1616,6 +1855,23 @@ struct MineView: View {
     }
 }
 
+struct DocPicker: UIViewControllerRepresentable {
+    var onPick: (URL) -> Void
+    @Environment(\.presentationMode) var pm
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let vc = UIDocumentPickerViewController(documentTypes: ["public.json", "public.data"], in: .import)
+        vc.delegate = context.coordinator; return vc
+    }
+    func updateUIViewController(_ vc: UIDocumentPickerViewController, context: Context) {}
+    func makeCoordinator() -> Coord { Coord(self) }
+    final class Coord: NSObject, UIDocumentPickerDelegate {
+        let parent: DocPicker; init(_ p: DocPicker) { parent = p }
+        func documentPicker(_ c: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            if let u = urls.first { parent.onPick(u) }; parent.pm.wrappedValue.dismiss()
+        }
+        func documentPickerWasCancelled(_ c: UIDocumentPickerViewController) { parent.pm.wrappedValue.dismiss() }
+    }
+}
 // iOS 14 备用选图（替代 iOS 16 的 PhotosPicker）
 struct ImagePicker: UIViewControllerRepresentable {
     var onPick: (UIImage) -> Void
