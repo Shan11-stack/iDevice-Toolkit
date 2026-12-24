@@ -272,7 +272,17 @@ func ocrText(_ data: Data) async -> String {
     var orientation: CGImagePropertyOrientation = .up
     if let img = UIImage(data: data) {
         cg = img.cgImage
-        orientation = CGImagePropertyOrientation(img.imageOrientation)
+        switch img.imageOrientation {
+        case .up: orientation = .up
+        case .down: orientation = .down
+        case .left: orientation = .left
+        case .right: orientation = .right
+        case .upMirrored: orientation = .upMirrored
+        case .downMirrored: orientation = .downMirrored
+        case .leftMirrored: orientation = .leftMirrored
+        case .rightMirrored: orientation = .rightMirrored
+        @unknown default: orientation = .up
+        }
     }
     if cg == nil, let src = CGImageSourceCreateWithData(data as CFData, nil) {
         cg = CGImageSourceCreateImageAtIndex(src, 0, nil)
