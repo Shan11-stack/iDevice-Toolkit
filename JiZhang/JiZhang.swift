@@ -351,17 +351,14 @@ struct RecognizeEntryIntentV2: AppIntent {
             let r = ocrFailMessage(text)
             return .result(value: r, dialog: IntentDialog(stringLiteral: r))
         }
-        // 弹窗确认：先报识别金额，再选消费/收入、选分类（还款跳过分类）
-        if kind == nil {
-            throw $kind.needsValueError(IntentDialog(stringLiteral:
-                "识别到 \(RecordEngine.money(parsed.amount))（\(parsed.note)），这是消费还是收入？"))
-        }
-        if kind != .repay && category == nil {
+        // 类型自动判定（消费/收入/还款由识别决定），不弹窗让她点。
+        // 还款直接记；分类识别准（非「其他」）直接记账成功；
+        // 只有分类拿不准时才弹窗选分类。
+        if !parsed.isRepay && parsed.category == "其他" && category == nil {
             throw $category.needsValueError(IntentDialog(stringLiteral:
-                "\(RecordEngine.money(parsed.amount)) 记到哪个分类？（自动识别是\(parsed.category)）"))
+                "识别到 \(parsed.isIncome ? "收入" : "消费") \(RecordEngine.money(parsed.amount))（\(parsed.note)），记到哪个分类？"))
         }
-        let r = RecordEngine.record(text: text, kind: kind?.rawValue,
-                                    category: category?.rawValue, prices: prices)
+        let r = RecordEngine.record(text: text, category: category?.rawValue, prices: prices)
         return .result(value: r, dialog: IntentDialog(stringLiteral: r))
     }
 }
