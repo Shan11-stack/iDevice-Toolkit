@@ -127,10 +127,15 @@ extension Parser {
     static func parseWithPrices(_ text: String, prices: String?, source: String) -> Entry? {
         if let e = parse(text, source: source) { return e }
         guard let prices = prices, !prices.isEmpty else { return nil }
-        let cands = prices.split(separator: "#").map(String.init)
-            .compactMap { Double($0.replacingOccurrences(of: ",", with: "")) }
-            .filter { $0 > 0 && $0 < 100000 }
-        guard let amt = cands.first(where: { $0 != floor($0) }) ?? cands.first else { return nil }
+        var cands: [Double] = []
+        for part in prices.split(separator: "#") {
+            let clean = String(part).replacingOccurrences(of: ",", with: "")
+            if let v = Double(clean), v > 0, v < 100000 { cands.append(v) }
+        }
+        var amt: Double? = nil
+        for v in cands where v != floor(v) { amt = v; break }
+        if amt == nil { amt = cands.first }
+        guard let amt = amt else { return nil }
         return parse(text + "\n¥" + String(format: "%.2f", amt), source: source)
     }
 }
