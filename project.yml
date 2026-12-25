@@ -11,8 +11,8 @@ targets:
       path: JiZhang/Info.plist
       properties:
         CFBundleDisplayName: "探索记账"
-        CFBundleShortVersionString: "1.5"
-        CFBundleVersion: "6"
+        CFBundleShortVersionString: "1.6"
+        CFBundleVersion: "7"
         UILaunchStoryboardName: ""
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -24,8 +24,6 @@ targets:
         CFBundleIconFiles: [icon]
         LSApplicationQueriesSchemes: [shortcuts]
         NSUserNotificationsUsageDescription: "信用卡还款日前一天提醒"
-        NSMicrophoneUsageDescription: "语音记账时用麦克风听你说金额"
-        NSSpeechRecognitionUsageDescription: "把你说的话转成文字记账，离线优先"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ios.jizhang
