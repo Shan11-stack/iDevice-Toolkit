@@ -3,8 +3,6 @@ import Vision
 import UIKit
 import UserNotifications
 import Photos
-import Speech
-import AVFoundation
 import ImageIO
 #if canImport(AppIntents)
 import AppIntents
@@ -69,7 +67,7 @@ struct Parser {
             // 关键词后金额；排除日期时间（支付时间 2026年… 不能抓年份）
             "(?:支付|付款|消费|支出|扣款|金额|应还|还款|收款|到账)[^0-9\\n]{0,12}([0-9]+(?:\\.[0-9]{1,2})?)\\s*元?(?![0-9]*\\s*[年月日号:：])",
             "([0-9]+\\.[0-9]{2})\\s*元",
-            // 语音记账：「午饭花了32」「打车花了25块5」「工资到账8000」
+            // 文本记账：「午饭花了32」「打车花了25块5」「工资到账8000」
             "(?:花了|花|用了|付了|买了|支出|消费了|收入|赚了|收到|挣了)[^0-9]{0,6}([0-9]+(?:\\.[0-9]{1,2})?)\\s*(?:块钱|块|元)?",
             "([0-9]+(?:\\.[0-9]{1,2})?)\\s*(?:块钱|块|元)"
         ]
@@ -372,18 +370,6 @@ struct RecognizeEntryIntentV2: AppIntent {
 }
 
 
-@available(iOS 16.0, *)
-struct VoiceEntryIntentV1: AppIntent {
-    static var title: LocalizedStringResource = "探索记账语音"
-    static var description = IntentDescription("听写文本传进来解析记账，不打开 App")
-    static var openAppWhenRun: Bool = false
-    @Parameter(title: "语音文本") var text: String
-    static var parameterSummary: some ParameterSummary { Summary("语音记账 \(\.$text)") }
-    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-        let r = RecordEngine.record(text: text, source: "语音记账")
-        return .result(value: r, dialog: IntentDialog(stringLiteral: r))
-    }
-}
 
 @available(iOS 16.0, *)
 struct JiZhangShortcuts: AppShortcutsProvider {
@@ -692,6 +678,10 @@ func categoryIconByName(_ name: String) -> (String, Color) {
     case "转账": return ("arrow.right.circle.fill", kBlue)
     case "理财": return ("chart.bar.fill", Color(red: 0.1, green: 0.6, blue: 0.35))
     case "工资", "收入": return ("banknote.fill", kGreen)
+    case "奖金": return ("star.circle.fill", Color(red: 0.95, green: 0.65, blue: 0.1))
+    case "红包": return ("gift.fill", .red)
+    case "退款": return ("arrow.uturn.backward.circle.fill", kGreen)
+    case "兼职": return ("briefcase.fill", Color(red: 0.35, green: 0.34, blue: 0.84))
     case "还款": return ("creditcard.fill", .gray)
     case "缴费": return ("bolt.fill", Color(red: 0.0, green: 0.65, blue: 0.65)) // 旧数据兼容
     default: return ("square.grid.2x2.fill", .gray) // 其他
@@ -797,6 +787,7 @@ struct EntryRow: View {
 
 // MARK: - 账单编辑/删除
 let kCategories = ["餐饮","交通","购物","住房","通讯","医疗","教育","娱乐","服饰","美容","旅行","宠物","人情","转账","理财","工资","其他"]
+let kIncomeCategories = ["工资","奖金","红包","转账","理财","退款","兼职","其他"]
 struct EditEntryView: View {
     @EnvironmentObject var s: Store
     @Environment(\.presentationMode) var pm
@@ -814,7 +805,7 @@ struct EditEntryView: View {
         self.isNew = isNew
         _amountText = State(initialValue: String(format: "%.2f", entry.amount))
         _kind = State(initialValue: entry.isRepay ? 2 : (entry.isIncome ? 1 : 0))
-        _category = State(initialValue: kCategories.contains(entry.category) ? entry.category : "其他")
+        _category = State(initialValue: (kCategories + kIncomeCategories).contains(entry.category) ? entry.category : "其他")
         _note = State(initialValue: entry.note)
         _date = State(initialValue: entry.date)
         _repayDay = State(initialValue: entry.repayDay ?? Calendar.current.component(.day, from: entry.date))
@@ -825,7 +816,7 @@ struct EditEntryView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 10) {
                         ForEach(Array(["消费","收入","还款"].enumerated()), id: \.offset) { i, t in
-                            Button { kind = i } label: {
+                            Button { kind = i; let list = i == 1 ? kIncomeCategories : kCategories; if !list.contains(category) { category = i == 1 ? "工资" : "餐饮" } } label: {
                                 Text(t).font(.subheadline.weight(.semibold))
                                     .frame(maxWidth: .infinity).padding(.vertical, 10)
                                     .background(kind == i ? kBlue : kCard)
@@ -847,7 +838,7 @@ struct EditEntryView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("分类").font(.subheadline).foregroundColor(.secondary)
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 10)], spacing: 10) {
-                                ForEach(kCategories, id: \.self) { c in
+                                ForEach(kind == 1 ? kIncomeCategories : kCategories, id: \.self) { c in
                                     Button { category = c } label: {
                                         VStack(spacing: 5) {
                                             Image(systemName: safeSymbol(categoryIconByName(c).0))
@@ -989,112 +980,11 @@ struct AddRepayView: View {
 }
 
 
-// MARK: - 语音记账（系统语音识别 zh-CN，离线优先）
-final class VoiceRecognizer: ObservableObject {
-    @Published var text = ""
-    @Published var listening = false
-    @Published var err = ""
-    private let engine = AVAudioEngine()
-    private var task: SFSpeechRecognitionTask?
-    private var request: SFSpeechAudioBufferRecognitionRequest?
-    func start() {
-        SFSpeechRecognizer.requestAuthorization { [weak self] status in
-            DispatchQueue.main.async {
-                guard status == .authorized else { self?.err = "没给语音识别权限，去设置里打开。"; return }
-                AVAudioSession.sharedInstance().requestRecordPermission { ok in
-                    DispatchQueue.main.async {
-                        if ok { self?.begin() } else { self?.err = "没给麦克风权限，去设置里打开。" }
-                    }
-                }
-            }
-        }
-    }
-    private func begin() {
-        guard let rec = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")), rec.isAvailable else {
-            err = "语音识别暂时不可用。"; return
-        }
-        text = ""; err = ""
-        let req = SFSpeechAudioBufferRecognitionRequest()
-        req.shouldReportPartialResults = true
-        if rec.supportsOnDeviceRecognition { req.requiresOnDeviceRecognition = true } // 离线优先
-        request = req
-        let input = engine.inputNode
-        input.removeTap(onBus: 0)
-        input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buf, _ in
-            req.append(buf)
-        }
-        do {
-            try AVAudioSession.sharedInstance().setCategory(.record, mode: .measurement)
-            try AVAudioSession.sharedInstance().setActive(true)
-            engine.prepare(); try engine.start()
-        } catch { err = "麦克风启动失败。"; return }
-        listening = true
-        task = rec.recognitionTask(with: req) { [weak self] result, error in
-            DispatchQueue.main.async {
-                if let r = result { self?.text = r.bestTranscription.formattedString }
-                if error != nil || (result?.isFinal ?? false) { self?.stop() }
-            }
-        }
-    }
-    func stop() {
-        engine.stop(); engine.inputNode.removeTap(onBus: 0)
-        request?.endAudio(); task?.cancel()
-        listening = false
-        try? AVAudioSession.sharedInstance().setActive(false)
-    }
-}
-struct VoiceView: View {
-    @EnvironmentObject var s: Store
-    @Environment(\.presentationMode) var pm
-    @StateObject var v = VoiceRecognizer()
-    var body: some View {
-        NavigationView {
-            VStack(spacing: 20) {
-                Text("说一句就能记账").font(.title3.bold())
-                Text("比如「午饭花了32」「打车花了25块」「工资到账8000」")
-                    .font(.subheadline).foregroundColor(.secondary)
-                ZStack {
-                    Circle().fill(v.listening ? Color.red : kOrange).frame(width: 96, height: 96)
-                    Image(systemName: "mic.fill").font(.system(size: 40)).foregroundColor(.white)
-                }.onTapGesture { v.listening ? v.stop() : v.start() }
-                Text(v.listening ? "正在听…说完点一下停止" : "点麦克风开始说")
-                    .foregroundColor(.secondary).font(.subheadline)
-                if !v.text.isEmpty {
-                    Text(v.text).font(.title3.weight(.medium))
-                        .padding(16).frame(maxWidth: .infinity)
-                        .background(kCard).cornerRadius(16)
-                    if let e = Parser.parse(v.text, source: "语音记账") {
-                        Text("识别：\(e.isIncome ? "收入" : e.isRepay ? "还款" : "消费") \(money(e.amount)) · \(e.category)")
-                            .foregroundColor(kBlue).font(.subheadline.weight(.semibold))
-                    } else {
-                        Text("没听清金额，再说一次，带上多少钱。")
-                            .foregroundColor(.red).font(.subheadline)
-                    }
-                }
-                if !v.err.isEmpty { Text(v.err).foregroundColor(.red).font(.subheadline) }
-                Button {
-                    s.addText(v.text, source: "语音记账")
-                    pm.wrappedValue.dismiss()
-                } label: {
-                    Text("记这一笔").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
-                        .background(kBlue).foregroundColor(.white).cornerRadius(16)
-                }.disabled(v.text.isEmpty)
-                Spacer()
-            }.padding(20)
-            .background(kBG.ignoresSafeArea())
-            .navigationBarTitle("语音记账", displayMode: .inline)
-            .navigationBarItems(leading: Button("取消") { v.stop(); pm.wrappedValue.dismiss() })
-            .onDisappear { v.stop() }
-        }
-    }
-}
-
 // MARK: - 首页
 struct HomeView: View {
     @EnvironmentObject var s: Store
     @Binding var tab: Int
     @State var editing: Entry?
-    @State var showVoice = false
     @State var showAdd = false
     var body: some View {
         let m = sums(s.items, period: 1)
@@ -1110,21 +1000,6 @@ struct HomeView: View {
                         Spacer()
                         Text("结余  \(money0(m.balance))").foregroundColor(Color(red: 1, green: 0.78, blue: 0.51))
                     }.font(.subheadline.weight(.medium))
-                    HStack(spacing: 10) {
-                    Button { tab = 3 } label: {
-                        Text("轻敲背面记一笔").font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 18).padding(.vertical, 10)
-                            .background(kOrange).foregroundColor(.white).cornerRadius(20)
-                    }
-                    Button { showVoice = true } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "mic.fill")
-                            Text("语音记账")
-                        }.font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 18).padding(.vertical, 10)
-                            .background(Color.white.opacity(0.18)).foregroundColor(.white).cornerRadius(20)
-                    }
-                    }
                 }
                 .padding(20).frame(maxWidth: .infinity, alignment: .leading)
                 .background(kDeep).cornerRadius(26)
@@ -1145,7 +1020,6 @@ struct HomeView: View {
         }
         .background(kBG.ignoresSafeArea())
         .sheet(item: $editing) { EditEntryView(entry: $0).environmentObject(s) }
-        .sheet(isPresented: $showVoice) { VoiceView().environmentObject(s) }
         .sheet(isPresented: $showAdd) {
             EditEntryView(entry: Entry(amount: 0, note: "", source: "手动记账", category: "餐饮", date: Date(), hash: UUID().uuidString), isNew: true).environmentObject(s)
         }
@@ -1259,7 +1133,8 @@ struct BillsView: View {
     }
     func share(_ url: URL) {
         let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        if let root = UIApplication.shared.windows.first(where: { $0.isKeyWindow })?.rootViewController {
+        let sceneWindow = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }.first(where: { $0.isKeyWindow })
+        if let root = sceneWindow?.rootViewController {
             var top = root
             while let presented = top.presentedViewController { top = presented }
             vc.popoverPresentationController?.sourceView = top.view
@@ -1636,7 +1511,7 @@ struct MineView: View {
                         if !importMsg.isEmpty {
                             Text(importMsg).font(.footnote).foregroundColor(.secondary)
                         }
-                        Text("说明：iOS 15 以上只让导入带签名的快捷指令，点导入时 App 会联网把这个指令文件发去签名服务签一次（只有指令本身，不含你的账单），签好立刻弹出导入。没网或签名失败时，可按下面手动建（iOS 14 备用，会打开 App）：截屏 → 提取图像中的文本 → URL 编码 → 文本「jizhang://add?text=已编码文本」→ 打开 URL；iOS 16+ 手动建：截屏 →「探索记账识别」（支付截屏选截屏结果，App 内识别）→ 显示通知。iOS 14 还可在设置 → 快捷指令里打开「允许不受信任的快捷指令」后导入未签名文件。")
+                        Text("说明：iOS 15 以上只让导入带签名的快捷指令，指令已预先签好，点导入直接弹出分享菜单。导入失败时，可按下面手动建（iOS 14 备用，会打开 App）：截屏 → 提取图像中的文本 → URL 编码 → 文本「jizhang://add?text=已编码文本」→ 打开 URL；iOS 16+ 手动建：截屏 →「探索记账识别」（支付截屏选截屏结果，App 内识别）→ 显示通知。iOS 14 还可在设置 → 快捷指令里打开「允许不受信任的快捷指令」后导入未签名文件。")
                             .font(.caption).foregroundColor(.secondary)
                         HStack(spacing: 12) {
                             Button {
@@ -1796,6 +1671,14 @@ struct MineView: View {
     // iOS 15+ 拒绝未签名 .shortcut 且已移除「允许不受信任的快捷指令」开关，必须签名。
     func importShortcut() {
         guard !importing else { return }
+        // 优先用包内预签名指令（AEA1），直接分享导入，不联网
+        if let path = Bundle.main.path(forResource: "signed", ofType: "shortcut"),
+           let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+           data.count > 4, data.prefix(4) == Data("AEA1".utf8) {
+            importMsg = "在分享菜单里选「快捷指令」，再点「添加快捷指令」。"
+            shareFile(data)
+            return
+        }
         guard let path = Bundle.main.path(forResource: "unsigned", ofType: "shortcut"),
               let raw = try? Data(contentsOf: URL(fileURLWithPath: path)) else {
             importMsg = "指令文件没打包进去，请用下面手动新建。"
@@ -1835,7 +1718,8 @@ struct MineView: View {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("探索记账.shortcut")
         try? data.write(to: url)
         let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        if let root = UIApplication.shared.windows.first(where: { $0.isKeyWindow })?.rootViewController {
+        let sceneWindow = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }.first(where: { $0.isKeyWindow })
+        if let root = sceneWindow?.rootViewController {
             var top = root
             while let presented = top.presentedViewController { top = presented }
             vc.popoverPresentationController?.sourceView = top.view
